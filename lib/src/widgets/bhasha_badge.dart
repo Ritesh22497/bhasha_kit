@@ -6,11 +6,12 @@ import '../provider/bhasha_provider.dart';
 import 'bhasha_picker.dart';
 
 /// Custom builder for completely replacing [BhashaBadge]'s rendered chip.
-typedef BhashaBadgeBuilder = Widget Function(
-  BuildContext context,
-  BhashaLanguage currentLanguage,
-  VoidCallback openPicker,
-);
+typedef BhashaBadgeBuilder =
+    Widget Function(
+      BuildContext context,
+      BhashaLanguage currentLanguage,
+      VoidCallback openPicker,
+    );
 
 /// Visual styling options for [BhashaBadge].
 class BhashaBadgeStyle {

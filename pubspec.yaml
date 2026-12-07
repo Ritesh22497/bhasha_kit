@@ -2,6 +2,12 @@ name: bhasha_kit
 description: "A highly customizable, Provider-based Flutter package for static & dynamic language conversion, HTML translation, script-aware typography, and customizable picker widgets."
 version: 0.1.0
 homepage:
+topics:
+  - localization
+  - translation
+  - i18n
+  - provider
+  - indic
 
 environment:
   sdk: ^3.7.0

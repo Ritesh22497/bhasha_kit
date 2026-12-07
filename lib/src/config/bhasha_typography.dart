@@ -98,14 +98,14 @@ class BhashaTypography {
 
   @override
   int get hashCode => Object.hash(
-        fontFamily,
-        fontFamilyFallback == null ? null : Object.hashAll(fontFamilyFallback!),
-        wordSpacing,
-        letterSpacing,
-        lineHeight,
-        defaultTextAlign,
-        preventNegativeLetterSpacing,
-      );
+    fontFamily,
+    fontFamilyFallback == null ? null : Object.hashAll(fontFamilyFallback!),
+    wordSpacing,
+    letterSpacing,
+    lineHeight,
+    defaultTextAlign,
+    preventNegativeLetterSpacing,
+  );
 
   @override
   String toString() =>
@@ -178,8 +178,8 @@ class BhashaTypographyHelper {
     return null;
   }
 
-  /// Merges [typography] safely onto an arbitrary [TextStyle], clamping negative
-  /// letter-spacing and ensuring minimum word-spacing when configured.
+  /// Merges resolved [BhashaTypography] (or [override]) safely onto an arbitrary
+  /// [TextStyle], clamping negative letter-spacing and ensuring minimum word-spacing.
   static TextStyle? tuneTextStyle(
     TextStyle? style, {
     required String languageCode,

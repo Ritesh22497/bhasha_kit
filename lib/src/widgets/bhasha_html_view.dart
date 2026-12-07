@@ -9,35 +9,24 @@ import '../provider/bhasha_provider.dart';
 import '../translation/text_sanitizer.dart';
 
 /// Callback for anchor clicks inside [BhashaHtmlView].
-typedef BhashaHtmlLinkTapCallback = void Function(
-  String? url,
-  Map<String, String> attributes,
-);
+typedef BhashaHtmlLinkTapCallback =
+    void Function(String? url, Map<String, String> attributes);
 
 /// Callback for image clicks inside [BhashaHtmlView].
-typedef BhashaHtmlImageTapCallback = void Function(
-  BuildContext context,
-  String imageUrl,
-);
+typedef BhashaHtmlImageTapCallback =
+    void Function(BuildContext context, String imageUrl);
 
 /// Custom builder for inline HTML `<img>` elements.
-typedef BhashaHtmlImageBuilder = Widget Function(
-  BuildContext context,
-  String imageUrl,
-  VoidCallback? onTap,
-);
+typedef BhashaHtmlImageBuilder =
+    Widget Function(BuildContext context, String imageUrl, VoidCallback? onTap);
 
 /// Custom wrapper builder for HTML `<table>` elements.
-typedef BhashaHtmlTableWrapperBuilder = Widget Function(
-  BuildContext context,
-  Widget tableChild,
-);
+typedef BhashaHtmlTableWrapperBuilder =
+    Widget Function(BuildContext context, Widget tableChild);
 
 /// Loading placeholder builder shown while HTML is being dynamically translated.
-typedef BhashaHtmlLoadingBuilder = Widget Function(
-  BuildContext context,
-  String rawHtml,
-);
+typedef BhashaHtmlLoadingBuilder =
+    Widget Function(BuildContext context, String rawHtml);
 
 /// A localized, customizable HTML rendering widget powered by `flutter_html`
 /// and `BhashaProvider`.
@@ -147,8 +136,7 @@ class _BhashaHtmlViewState extends State<BhashaHtmlView> {
   Future<void> _defaultLaunchUrl(String? url) async {
     if (url == null || url.trim().isEmpty) return;
     final uri = Uri.tryParse(url.trim());
-    if (uri == null ||
-        !_allowedUrlSchemes.contains(uri.scheme.toLowerCase())) {
+    if (uri == null || !_allowedUrlSchemes.contains(uri.scheme.toLowerCase())) {
       return;
     }
     try {
@@ -345,10 +333,11 @@ class _BhashaHtmlViewState extends State<BhashaHtmlView> {
       list.add(
         TagWrapExtension(
           tagsToWrap: {'table'},
-          builder: (child) => SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: child,
-          ),
+          builder:
+              (child) => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: child,
+              ),
         ),
       );
     }
@@ -425,11 +414,7 @@ class _BhashaHtmlViewState extends State<BhashaHtmlView> {
                 widget.loadingBuilder != null) {
               return widget.loadingBuilder!(context, widget.html);
             }
-            return _renderHtml(
-              context,
-              provider,
-              snapshot.data ?? widget.html,
-            );
+            return _renderHtml(context, provider, snapshot.data ?? widget.html);
           },
         );
       },
@@ -464,11 +449,12 @@ class _BhashaFullScreenImagePage extends StatelessWidget {
                 child: CircularProgressIndicator(color: Colors.white),
               );
             },
-            errorBuilder: (_, __, ___) => const Icon(
-              Icons.broken_image_outlined,
-              color: Colors.white54,
-              size: 48,
-            ),
+            errorBuilder:
+                (_, __, ___) => const Icon(
+                  Icons.broken_image_outlined,
+                  color: Colors.white54,
+                  size: 48,
+                ),
           ),
         ),
       ),

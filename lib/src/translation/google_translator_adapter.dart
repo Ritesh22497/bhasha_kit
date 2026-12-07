@@ -57,7 +57,11 @@ class GoogleTranslatorAdapter extends TranslatorAdapter {
     final chunks = _splitIntoChunks(trimmed, maxChunkLength);
     final results = <String>[];
     for (final chunk in chunks) {
-      final translated = await _translateSingleChunk(chunk, sl: sl, tl: targetLang);
+      final translated = await _translateSingleChunk(
+        chunk,
+        sl: sl,
+        tl: targetLang,
+      );
       if (translated == null || translated.trim().isEmpty) {
         return null;
       }
@@ -135,10 +139,7 @@ class GoogleTranslatorAdapter extends TranslatorAdapter {
         final url = Uri.https(
           'api.mymemory.translated.net',
           '/get',
-          <String, String>{
-            'q': trimmed,
-            'langpair': '$effectiveSource|$tl',
-          },
+          <String, String>{'q': trimmed, 'langpair': '$effectiveSource|$tl'},
         );
         final response = await _get(url);
         if (response.statusCode == 200) {

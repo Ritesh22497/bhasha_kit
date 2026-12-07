@@ -87,17 +87,17 @@ class BhashaLanguage {
 
   @override
   int get hashCode => Object.hash(
-        code,
-        countryCode,
-        name,
-        nativeName,
-        flag,
-        isRtl,
-        typography,
-        Object.hashAllUnordered(
-          metadata.entries.map((e) => Object.hash(e.key, e.value)),
-        ),
-      );
+    code,
+    countryCode,
+    name,
+    nativeName,
+    flag,
+    isRtl,
+    typography,
+    Object.hashAllUnordered(
+      metadata.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
+  );
 
   @override
   String toString() =>

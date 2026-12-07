@@ -11,9 +11,7 @@ class BhashaTextSanitizer {
     r'^(https?:\/\/|www\.)\S+$',
     caseSensitive: false,
   );
-  static final RegExp _emailRegex = RegExp(
-    r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-  );
+  static final RegExp _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
   static final RegExp _handleRegex = RegExp(r'^@[A-Za-z0-9_.-]+$');
   static final RegExp _numericOrPunctRegex = RegExp(
     r'^[\d\s.,:%+\-–—/\\()\[\]{}$€£¥₹₩@#&*=|<>~`^!?।॥]+$',
@@ -69,7 +67,16 @@ class BhashaTextSanitizer {
     if (latinSources.contains(src)) {
       return hasNonLatinScript(text);
     }
-    const devanagariSources = {'hi', 'mr', 'ne', 'sa', 'kok', 'mai', 'bho', 'doi'};
+    const devanagariSources = {
+      'hi',
+      'mr',
+      'ne',
+      'sa',
+      'kok',
+      'mai',
+      'bho',
+      'doi',
+    };
     if (devanagariSources.contains(src)) {
       // Only translate if there are Latin words (excluding template tokens)
       return _latinWordRegex.hasMatch(text) && !_devanagariRegex.hasMatch(text);
@@ -115,7 +122,10 @@ class BhashaTextSanitizer {
     final withLineBreaks = cleanInput
         .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
         .replaceAll(
-          RegExp(r'</(p|div|li|h[1-6]|tr|blockquote|pre)>', caseSensitive: false),
+          RegExp(
+            r'</(p|div|li|h[1-6]|tr|blockquote|pre)>',
+            caseSensitive: false,
+          ),
           '\n',
         )
         .replaceAll(RegExp(r'</(td|th)>', caseSensitive: false), ' ');
@@ -158,14 +168,11 @@ class BhashaTextSanitizer {
       return String.fromCharCode(code);
     });
     // Numeric hex entities (&#x1F600;)
-    out = out.replaceAllMapped(
-      RegExp(r'&#x([0-9a-fA-F]+);'),
-      (m) {
-        final code = int.tryParse(m[1]!, radix: 16);
-        if (code == null || code <= 0 || code > 0x10FFFF) return m[0]!;
-        return String.fromCharCode(code);
-      },
-    );
+    out = out.replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) {
+      final code = int.tryParse(m[1]!, radix: 16);
+      if (code == null || code <= 0 || code > 0x10FFFF) return m[0]!;
+      return String.fromCharCode(code);
+    });
     return out;
   }
 }

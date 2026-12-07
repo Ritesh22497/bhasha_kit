@@ -29,7 +29,8 @@ class BhashaTranslationEngine {
 
   /// Updates engine configuration at runtime (e.g. merged remote dictionary).
   void updateConfig(BhashaConfig nextConfig) {
-    final adapterChanged = !identical(nextConfig.translator, _config.translator);
+    final adapterChanged =
+        !identical(nextConfig.translator, _config.translator);
     final cacheChanged = !identical(nextConfig.cacheStore, _config.cacheStore);
     final hotSizeChanged =
         nextConfig.maxHotCacheEntries != _config.maxHotCacheEntries;
@@ -200,12 +201,10 @@ class BhashaTranslationEngine {
     var tokenIndex = 0;
 
     if (_config.protectedTerms.isNotEmpty) {
-      final sortedTerms =
-          _config.protectedTerms
-              .where((t) => t.isNotEmpty)
-              .toSet()
-              .toList(growable: false)
-            ..sort((a, b) => b.length.compareTo(a.length));
+      final sortedTerms = _config.protectedTerms
+        .where((t) => t.isNotEmpty)
+        .toSet()
+        .toList(growable: false)..sort((a, b) => b.length.compareTo(a.length));
       for (final term in sortedTerms) {
         if (prepared.contains(term)) {
           final token = '__BKTERM${tokenIndex}__';
@@ -351,10 +350,7 @@ class BhashaTranslationEngine {
     }
     if (lastEnd < cleanInput.length) {
       segments.add(
-        _HtmlSegment(
-          cleanInput.substring(lastEnd),
-          isTagOrVerbatim: false,
-        ),
+        _HtmlSegment(cleanInput.substring(lastEnd), isTagOrVerbatim: false),
       );
     }
 

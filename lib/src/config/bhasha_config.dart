@@ -3,7 +3,8 @@ import '../translation/translator_adapter.dart';
 import 'bhasha_language.dart';
 
 /// Signature for filtering or bypassing dynamic translation on specific strings.
-typedef ShouldTranslatePredicate = bool Function(String text, String targetLang);
+typedef ShouldTranslatePredicate =
+    bool Function(String text, String targetLang);
 
 /// Signature for transforming text before or after translation.
 typedef TextTransformCallback = String Function(String text, String targetLang);

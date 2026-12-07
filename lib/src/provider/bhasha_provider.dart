@@ -191,11 +191,7 @@ class BhashaProvider extends ChangeNotifier {
 
   /// Synchronous plural-aware dictionary lookup checking `${key}_zero`,
   /// `${key}_one`, `${key}_other`, and falling back to [key].
-  String trPlural(
-    String key,
-    int count, {
-    Map<String, String>? params,
-  }) {
+  String trPlural(String key, int count, {Map<String, String>? params}) {
     final effectiveParams = <String, String>{
       'count': count.toString(),
       if (params != null) ...params,
@@ -224,19 +220,12 @@ class BhashaProvider extends ChangeNotifier {
   Future<List<String>> translateBatch(
     List<String> texts, {
     String? targetLanguageCode,
-  }) => engine.translateBatch(
-    texts,
-    targetLanguageCode ?? _currentLanguage.code,
-  );
+  }) =>
+      engine.translateBatch(texts, targetLanguageCode ?? _currentLanguage.code);
 
   /// Dynamic async HTML translation preserving markup & tag spacing.
-  Future<String> translateHtml(
-    String html, {
-    String? targetLanguageCode,
-  }) => engine.translateHtml(
-    html,
-    targetLanguageCode ?? _currentLanguage.code,
-  );
+  Future<String> translateHtml(String html, {String? targetLanguageCode}) =>
+      engine.translateHtml(html, targetLanguageCode ?? _currentLanguage.code);
 
   /// Clears cached translations (all languages or a specific [languageCode]).
   Future<void> clearCache({String? languageCode}) =>
@@ -270,11 +259,15 @@ extension BhashaBuildContextX on BuildContext {
 
   /// Instant dictionary translation using the active language.
   String tr(String keyOrText, {Map<String, String>? params}) =>
-      Provider.of<BhashaProvider>(this, listen: true)
-          .tr(keyOrText, params: params);
+      Provider.of<BhashaProvider>(
+        this,
+        listen: true,
+      ).tr(keyOrText, params: params);
 
   /// Instant pluralized dictionary translation using the active language.
   String trPlural(String key, int count, {Map<String, String>? params}) =>
-      Provider.of<BhashaProvider>(this, listen: true)
-          .trPlural(key, count, params: params);
+      Provider.of<BhashaProvider>(
+        this,
+        listen: true,
+      ).trPlural(key, count, params: params);
 }

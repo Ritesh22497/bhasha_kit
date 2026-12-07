@@ -61,18 +61,17 @@ class BhashaPickerStyle {
 }
 
 /// Builder for fully customizing each language option tile.
-typedef BhashaPickerItemBuilder = Widget Function(
-  BuildContext context,
-  BhashaLanguage language,
-  bool isSelected,
-  VoidCallback onTap,
-);
+typedef BhashaPickerItemBuilder =
+    Widget Function(
+      BuildContext context,
+      BhashaLanguage language,
+      bool isSelected,
+      VoidCallback onTap,
+    );
 
 /// Builder for customizing the picker header above the search bar/list.
-typedef BhashaPickerHeaderBuilder = Widget Function(
-  BuildContext context,
-  BhashaLanguage currentLanguage,
-);
+typedef BhashaPickerHeaderBuilder =
+    Widget Function(BuildContext context, BhashaLanguage currentLanguage);
 
 /// Shared picker body supporting search, list/grid layouts, and custom builders.
 class _BhashaPickerContent extends StatefulWidget {
@@ -142,13 +141,15 @@ class _BhashaPickerContentState extends State<_BhashaPickerContent> {
     return Consumer<BhashaProvider>(
       builder: (context, provider, _) {
         final q = _query.trim().toLowerCase();
-        final filtered = provider.supportedLanguages.where((lang) {
-          if (q.isEmpty) return true;
-          return lang.name.toLowerCase().contains(q) ||
-              lang.nativeName.toLowerCase().contains(q) ||
-              lang.code.toLowerCase().contains(q) ||
-              (lang.countryCode?.toLowerCase().contains(q) ?? false);
-        }).toList(growable: false);
+        final filtered = provider.supportedLanguages
+            .where((lang) {
+              if (q.isEmpty) return true;
+              return lang.name.toLowerCase().contains(q) ||
+                  lang.nativeName.toLowerCase().contains(q) ||
+                  lang.code.toLowerCase().contains(q) ||
+                  (lang.countryCode?.toLowerCase().contains(q) ?? false);
+            })
+            .toList(growable: false);
 
         return Padding(
           padding: widget.style.padding,
@@ -183,74 +184,77 @@ class _BhashaPickerContentState extends State<_BhashaPickerContent> {
                 TextField(
                   controller: _searchController,
                   onChanged: (value) => setState(() => _query = value),
-                  decoration: widget.style.searchDecoration ??
+                  decoration:
+                      widget.style.searchDecoration ??
                       InputDecoration(
                         hintText: widget.searchHint,
                         prefixIcon: const Icon(Icons.search_rounded),
-                        suffixIcon: _query.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear_rounded),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _query = '');
-                                },
-                              )
-                            : null,
+                        suffixIcon:
+                            _query.isNotEmpty
+                                ? IconButton(
+                                  icon: const Icon(Icons.clear_rounded),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _query = '');
+                                  },
+                                )
+                                : null,
                         isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: itemRadius,
-                        ),
+                        border: OutlineInputBorder(borderRadius: itemRadius),
                       ),
                 ),
               ],
               const SizedBox(height: 12),
               Flexible(
-                child: filtered.isEmpty
-                    ? (widget.emptyBuilder != null
-                        ? widget.emptyBuilder!(context)
-                        : Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 24),
-                            child: Center(
-                              child: Text(
-                                widget.emptyText,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.hintColor,
+                child:
+                    filtered.isEmpty
+                        ? (widget.emptyBuilder != null
+                            ? widget.emptyBuilder!(context)
+                            : Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 24),
+                              child: Center(
+                                child: Text(
+                                  widget.emptyText,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.hintColor,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ))
-                    : widget.layout == BhashaPickerLayout.grid
+                            ))
+                        : widget.layout == BhashaPickerLayout.grid
                         ? GridView.builder(
-                            shrinkWrap: true,
-                            itemCount: filtered.length,
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: widget.style.gridCrossAxisCount,
-                              mainAxisSpacing: 8,
-                              crossAxisSpacing: 8,
-                              mainAxisExtent: widget.style.gridItemHeight,
-                            ),
-                            itemBuilder: (context, index) => _buildItem(
-                              context,
-                              provider,
-                              filtered[index],
-                              accent,
-                              itemRadius,
-                            ),
-                          )
+                          shrinkWrap: true,
+                          itemCount: filtered.length,
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: widget.style.gridCrossAxisCount,
+                                mainAxisSpacing: 8,
+                                crossAxisSpacing: 8,
+                                mainAxisExtent: widget.style.gridItemHeight,
+                              ),
+                          itemBuilder:
+                              (context, index) => _buildItem(
+                                context,
+                                provider,
+                                filtered[index],
+                                accent,
+                                itemRadius,
+                              ),
+                        )
                         : ListView.separated(
-                            shrinkWrap: true,
-                            itemCount: filtered.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: 6),
-                            itemBuilder: (context, index) => _buildItem(
-                              context,
-                              provider,
-                              filtered[index],
-                              accent,
-                              itemRadius,
-                            ),
-                          ),
+                          shrinkWrap: true,
+                          itemCount: filtered.length,
+                          separatorBuilder:
+                              (_, __) => const SizedBox(height: 6),
+                          itemBuilder:
+                              (context, index) => _buildItem(
+                                context,
+                                provider,
+                                filtered[index],
+                                accent,
+                                itemRadius,
+                              ),
+                        ),
               ),
             ],
           ),
@@ -310,9 +314,9 @@ class _BhashaPickerContentState extends State<_BhashaPickerContent> {
                       style: (widget.style.titleStyle ??
                               theme.textTheme.bodyLarge)
                           ?.copyWith(
-                        fontWeight:
-                            isSelected ? FontWeight.w700 : FontWeight.w500,
-                      ),
+                            fontWeight:
+                                isSelected ? FontWeight.w700 : FontWeight.w500,
+                          ),
                     ),
                     Text(
                       widget.showLanguageCode
@@ -561,31 +565,32 @@ class BhashaPickerDialog extends StatelessWidget {
     return showDialog<BhashaLanguage>(
       context: context,
       useRootNavigator: useRootNavigator,
-      builder: (dialogContext) => Dialog(
-        backgroundColor: style.backgroundColor,
-        shape: RoundedRectangleBorder(borderRadius: radius),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 440,
-            maxHeight: MediaQuery.sizeOf(dialogContext).height * 0.72,
+      builder:
+          (dialogContext) => Dialog(
+            backgroundColor: style.backgroundColor,
+            shape: RoundedRectangleBorder(borderRadius: radius),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 440,
+                maxHeight: MediaQuery.sizeOf(dialogContext).height * 0.72,
+              ),
+              child: BhashaPickerDialog(
+                title: title,
+                searchHint: searchHint,
+                emptyText: emptyText,
+                layout: layout,
+                style: style,
+                showSearch: showSearch,
+                showFlags: showFlags,
+                showLanguageCode: showLanguageCode,
+                closeOnSelect: closeOnSelect,
+                headerBuilder: headerBuilder,
+                itemBuilder: itemBuilder,
+                emptyBuilder: emptyBuilder,
+                onLanguageSelected: onLanguageSelected,
+              ),
+            ),
           ),
-          child: BhashaPickerDialog(
-            title: title,
-            searchHint: searchHint,
-            emptyText: emptyText,
-            layout: layout,
-            style: style,
-            showSearch: showSearch,
-            showFlags: showFlags,
-            showLanguageCode: showLanguageCode,
-            closeOnSelect: closeOnSelect,
-            headerBuilder: headerBuilder,
-            itemBuilder: itemBuilder,
-            emptyBuilder: emptyBuilder,
-            onLanguageSelected: onLanguageSelected,
-          ),
-        ),
-      ),
     );
   }
 

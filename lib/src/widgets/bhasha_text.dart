@@ -7,24 +7,24 @@ import '../translation/text_sanitizer.dart';
 import '../translation/translation_engine.dart';
 
 /// Builder for custom rendering of translated text inside [BhashaText].
-typedef BhashaTextBuilder = Widget Function(
-  BuildContext context,
-  String translatedText,
-  bool isTranslating,
-);
+typedef BhashaTextBuilder =
+    Widget Function(
+      BuildContext context,
+      String translatedText,
+      bool isTranslating,
+    );
 
 /// Resolver to customize [TextStyle] based on the active language code.
-typedef BhashaStyleResolver = TextStyle? Function(
-  BuildContext context,
-  String languageCode,
-  TextStyle? baseStyle,
-);
+typedef BhashaStyleResolver =
+    TextStyle? Function(
+      BuildContext context,
+      String languageCode,
+      TextStyle? baseStyle,
+    );
 
 /// Builder shown while dynamic translation is in progress.
-typedef BhashaTextLoadingBuilder = Widget Function(
-  BuildContext context,
-  String placeholderText,
-);
+typedef BhashaTextLoadingBuilder =
+    Widget Function(BuildContext context, String placeholderText);
 
 /// A localization-aware [Text] widget backed by [BhashaProvider].
 ///

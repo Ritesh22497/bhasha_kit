@@ -58,4 +58,3 @@ class FallbackTranslatorChain extends TranslatorAdapter {
     return null;
   }
 }
-
