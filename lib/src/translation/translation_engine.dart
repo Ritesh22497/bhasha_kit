@@ -8,33 +8,128 @@ import 'translator_adapter.dart';
 
 /// Orchestrates static dictionary lookup, pluralization, glossary & placeholder
 /// protection, two-tier caching, in-flight request deduplication, bounded
-/// concurrency, and whitespace-preserving HTML translation.
+/// concurrency, TEN-style inline-token HTML translation, multi-language &
+/// structured API/JSON conversion, and per-language conversion ON/OFF gates.
 class BhashaTranslationEngine {
+  /// Default API field names automatically skipped during auto-field
+  /// `translateMap` conversion unless explicitly included in `fields`.
+  static const Set<String> defaultExcludedApiFields = {
+    'id',
+    '_id',
+    'uuid',
+    'uid',
+    'slug',
+    'url',
+    'uri',
+    'link',
+    'href',
+    'src',
+    'image',
+    'image_url',
+    'imageurl',
+    'avatar',
+    'thumbnail',
+    'icon',
+    'email',
+    'phone',
+    'mobile',
+    'token',
+    'code',
+    'lang',
+    'language',
+    'locale',
+    'created_at',
+    'createdat',
+    'updated_at',
+    'updatedat',
+    'deleted_at',
+    'deletedat',
+    'published_at',
+    'publishedat',
+    'timestamp',
+    'date',
+    'time',
+  };
+
   BhashaConfig _config;
   TranslatorAdapter _adapter;
   TranslationCacheStore _cache;
   late MemoryTranslationCacheStore _hotCache;
   final Map<String, Future<String>> _inFlight = {};
 
+  bool _dynamicTranslationEnabled;
+  final Map<String, bool> _languageConversionStates = {};
+
   BhashaTranslationEngine(BhashaConfig config)
     : _config = config,
       _adapter = config.translator ?? const GoogleTranslatorAdapter(),
-      _cache = config.cacheStore ?? MemoryTranslationCacheStore() {
+      _cache = config.cacheStore ?? MemoryTranslationCacheStore(),
+      _dynamicTranslationEnabled = config.enableDynamicTranslation {
     _hotCache = MemoryTranslationCacheStore(
       maxEntries: _config.maxHotCacheEntries,
     );
+    _seedConversionStates(config);
+  }
+
+  void _seedConversionStates(BhashaConfig cfg) {
+    _languageConversionStates.clear();
+    for (final lang in cfg.languages) {
+      _languageConversionStates[lang.code.toLowerCase()] =
+          lang.defaultConversionEnabled;
+    }
+    cfg.defaultLanguageConversion.forEach((code, enabled) {
+      _languageConversionStates[code.toLowerCase()] = enabled;
+    });
   }
 
   BhashaConfig get config => _config;
 
+  /// Whether global dynamic translation is currently ON.
+  bool get isDynamicTranslationEnabled => _dynamicTranslationEnabled;
+
+  /// Unmodifiable snapshot of per-language conversion ON/OFF flags.
+  Map<String, bool> get languageConversionStates =>
+      Map.unmodifiable(_languageConversionStates);
+
+  /// Updates the global dynamic translation ON/OFF switch.
+  void setDynamicTranslationEnabled(bool enabled) {
+    _dynamicTranslationEnabled = enabled;
+  }
+
+  /// Sets the dynamic conversion ON/OFF flag for [languageCode].
+  void setLanguageConversionEnabled(String languageCode, bool enabled) {
+    _languageConversionStates[languageCode.toLowerCase()] = enabled;
+  }
+
+  /// Bulk-updates per-language conversion ON/OFF flags.
+  void setConversionStates(Map<String, bool> states) {
+    states.forEach((code, enabled) {
+      _languageConversionStates[code.toLowerCase()] = enabled;
+    });
+  }
+
+  /// Returns `true` when dynamic conversion is enabled both globally and for [languageCode].
+  bool isConversionEnabledFor(String languageCode) {
+    if (!_dynamicTranslationEnabled) return false;
+    return _languageConversionStates[languageCode.toLowerCase()] ?? true;
+  }
+
   /// Updates engine configuration at runtime (e.g. merged remote dictionary).
-  void updateConfig(BhashaConfig nextConfig) {
+  void updateConfig(
+    BhashaConfig nextConfig, {
+    bool preserveConversionStates = true,
+  }) {
     final adapterChanged =
         !identical(nextConfig.translator, _config.translator);
     final cacheChanged = !identical(nextConfig.cacheStore, _config.cacheStore);
     final hotSizeChanged =
         nextConfig.maxHotCacheEntries != _config.maxHotCacheEntries;
     _config = nextConfig;
+
+    if (!preserveConversionStates) {
+      _dynamicTranslationEnabled = nextConfig.enableDynamicTranslation;
+      _seedConversionStates(nextConfig);
+    }
 
     if (adapterChanged) {
       _adapter = nextConfig.translator ?? const GoogleTranslatorAdapter();
@@ -47,6 +142,13 @@ class BhashaTranslationEngine {
         maxEntries: nextConfig.maxHotCacheEntries,
       );
     }
+  }
+
+  String _sanitize(String text, {String? languageCode}) {
+    if (_config.enableLanguageSyntaxRules && languageCode != null) {
+      return BhashaTextSanitizer.sanitizeForLanguage(text, languageCode);
+    }
+    return BhashaTextSanitizer.sanitizeForWordWrap(text);
   }
 
   /// Synchronous lookup in static dictionary with optional `{key}` placeholder substitution.
@@ -100,6 +202,7 @@ class BhashaTranslationEngine {
 
   /// Synchronous read from hot memory cache (prevents frame flicker during rebuilds).
   String? getCachedSync(String text, String targetLang, {bool isHtml = false}) {
+    if (!isConversionEnabledFor(targetLang)) return null;
     final trimmed = BhashaTextSanitizer.sanitizeForWordWrap(text).trim();
     if (trimmed.isEmpty) return text;
     final cacheKey = _buildKey(trimmed, targetLang, isHtml: isHtml);
@@ -112,7 +215,8 @@ class BhashaTranslationEngine {
   }
 
   /// Translates plain text while preserving leading/trailing whitespace,
-  /// numeric/URL tokens, `{param}` placeholders, and `config.protectedTerms`.
+  /// numeric/URL tokens, `{param}` placeholders, `config.protectedTerms`,
+  /// and language-specific punctuation/syntax rules.
   Future<String> translateText(
     String text,
     String targetLang, {
@@ -129,18 +233,23 @@ class BhashaTranslationEngine {
           _config.postProcessText != null
               ? _config.postProcessText!(value.trim(), targetLang)
               : value.trim();
-      final sanitized = BhashaTextSanitizer.sanitizeForWordWrap(post);
+      final sanitized = _sanitize(post, languageCode: targetLang);
       final withParams = applyParams(sanitized, params);
       return '$leadingWs$withParams$trailingWs';
     }
 
-    // 1. Static dictionary override first
+    // 1. Static dictionary override always runs (even when dynamic conversion is OFF)
     final dictHit = lookupDictionary(trimmed, targetLang, params: params);
     if (dictHit != null) {
       return '$leadingWs$dictHit$trailingWs';
     }
 
-    // 2. Skip rules
+    // 2. Conversion ON/OFF gate
+    if (!isConversionEnabledFor(targetLang)) {
+      return applyParams(normalized, params);
+    }
+
+    // 3. Skip rules
     if (_shouldSkipSameLanguage(trimmed, targetLang)) {
       return applyParams(normalized, params);
     }
@@ -155,7 +264,7 @@ class BhashaTranslationEngine {
       return applyParams(normalized, params);
     }
 
-    // 3. Hot memory + persistent cache check
+    // 4. Hot memory + persistent cache check
     final cacheKey = _buildKey(trimmed, targetLang);
     final hot = _hotCache.readSync(cacheKey);
     if (hot != null) return finalize(hot);
@@ -166,7 +275,7 @@ class BhashaTranslationEngine {
       return finalize(cached);
     }
 
-    // 4. Deduplicate concurrent requests for identical source text & language
+    // 5. Deduplicate concurrent requests for identical source text & language
     final existingFuture = _inFlight[cacheKey];
     if (existingFuture != null) {
       final sharedResult = await existingFuture;
@@ -215,7 +324,7 @@ class BhashaTranslationEngine {
       }
     }
 
-    // Also protect `{placeholder}` tokens so translators don't translate `{name}` -> `{नाम}`
+    // Protect `{placeholder}` tokens so translators don't translate `{name}`
     final placeholderRegex = RegExp(r'\{[A-Za-z0-9_]+\}');
     final seenPlaceholders = <String>{};
     for (final match in placeholderRegex.allMatches(prepared)) {
@@ -244,14 +353,13 @@ class BhashaTranslationEngine {
         var restored = rawTranslated.trim();
         for (final entry in protectedEntries) {
           restored = restored.replaceAll(entry.token, entry.original);
-          // Fallback if translator altered casing or inserted whitespace around underscores
           final tolerant = RegExp(
             '__\\s*BKTERM${entry.index}\\s*__',
             caseSensitive: false,
           );
           restored = restored.replaceAll(tolerant, entry.original);
         }
-        final cleaned = BhashaTextSanitizer.sanitizeForWordWrap(restored);
+        final cleaned = _sanitize(restored, languageCode: targetLang);
         _hotCache.writeSync(cacheKey, cleaned);
         await _cache.write(cacheKey, cleaned);
         return cleaned;
@@ -276,12 +384,357 @@ class BhashaTranslationEngine {
     );
   }
 
-  /// Translates HTML markup by translating text chunks while keeping HTML tags,
-  /// comments, `<script>`/`<style>`/`<code>`/`<pre>` blocks, and surrounding
-  /// whitespace intact so inline words never glue together.
+  /// Translates [text] into multiple target languages concurrently, returning
+  /// a `{languageCode: translatedText}` map.
+  ///
+  /// When [onlyEnabled] is `true`, languages whose conversion switch is OFF are
+  /// omitted (or still checked against static dictionary if present).
+  Future<Map<String, String>> translateToMultiple(
+    String text,
+    List<String> targetLangs, {
+    Map<String, String>? params,
+    bool onlyEnabled = true,
+  }) async {
+    final codes = targetLangs
+        .map((c) => c.toLowerCase())
+        .where((c) => !onlyEnabled || isConversionEnabledFor(c))
+        .toSet()
+        .toList(growable: false);
+
+    if (codes.isEmpty) return const {};
+
+    final entries = await _mapWithConcurrency(
+      codes,
+      _config.maxConcurrentTranslations,
+      (code) async =>
+          MapEntry(code, await translateText(text, code, params: params)),
+    );
+    return Map<String, String>.fromEntries(entries);
+  }
+
+  /// Translates [html] into multiple target languages concurrently, returning
+  /// a `{languageCode: translatedHtml}` map.
+  Future<Map<String, String>> translateHtmlToMultiple(
+    String html,
+    List<String> targetLangs, {
+    bool onlyEnabled = true,
+  }) async {
+    final codes = targetLangs
+        .map((c) => c.toLowerCase())
+        .where((c) => !onlyEnabled || isConversionEnabledFor(c))
+        .toSet()
+        .toList(growable: false);
+
+    if (codes.isEmpty) return const {};
+
+    final entries = await _mapWithConcurrency(
+      codes,
+      _config.maxConcurrentTranslations,
+      (code) async => MapEntry(code, await translateHtml(html, code)),
+    );
+    return Map<String, String>.fromEntries(entries);
+  }
+
+  /// Translates structured API JSON maps into [targetLang], preserving IDs,
+  /// URLs, dates, numbers, and non-string fields automatically.
+  ///
+  /// - [fields]: Optional whitelist of field names to translate (when omitted,
+  ///   all string fields except [excludeFields] and [defaultExcludedApiFields]
+  ///   are eligible).
+  /// - [htmlFields]: Field names whose string values should be translated via
+  ///   [translateHtml] instead of [translateText].
+  /// - [excludeFields]: Field names to skip even when [fields] is null.
+  /// - [deep]: Whether to recursively translate nested `Map` and `List` values.
+  /// - [autoDetectHtml]: Automatically detect `<tag>` markup in fields not in [htmlFields].
+  Future<Map<String, dynamic>> translateMap(
+    Map<String, dynamic> data,
+    String targetLang, {
+    Set<String>? fields,
+    Set<String>? htmlFields,
+    Set<String>? excludeFields,
+    bool deep = true,
+    bool autoDetectHtml = false,
+  }) async {
+    if (data.isEmpty) return Map<String, dynamic>.from(data);
+
+    final normalizedHtmlFields =
+        htmlFields?.map((e) => e.toLowerCase()).toSet() ?? const <String>{};
+    final normalizedFields = fields?.map((e) => e.toLowerCase()).toSet();
+    final normalizedExcludes = <String>{
+      ...defaultExcludedApiFields,
+      if (excludeFields != null) ...excludeFields.map((e) => e.toLowerCase()),
+    };
+
+    final cloned = _deepCloneValue(data) as Map<String, dynamic>;
+    if (!isConversionEnabledFor(targetLang) &&
+        (_config.dictionary[targetLang.toLowerCase()] == null ||
+            _config.dictionary[targetLang.toLowerCase()]!.isEmpty)) {
+      return cloned;
+    }
+
+    final jobs = <_JsonTranslationJob>[];
+    _collectMapJobs(
+      cloned,
+      jobs: jobs,
+      fields: normalizedFields,
+      htmlFields: normalizedHtmlFields,
+      excludeFields: normalizedExcludes,
+      deep: deep,
+      autoDetectHtml: autoDetectHtml,
+    );
+
+    if (jobs.isEmpty) return cloned;
+
+    await _mapWithConcurrency(jobs, _config.maxConcurrentTranslations, (
+      job,
+    ) async {
+      final translated =
+          job.isHtml
+              ? await translateHtml(job.source, targetLang)
+              : await translateText(job.source, targetLang);
+      job.apply(translated);
+    });
+
+    return cloned;
+  }
+
+  /// Translates a list of API JSON items into [targetLang] using bounded concurrency
+  /// and automatic in-flight deduplication across items.
+  Future<List<Map<String, dynamic>>> translateList(
+    List<Map<String, dynamic>> items,
+    String targetLang, {
+    Set<String>? fields,
+    Set<String>? htmlFields,
+    Set<String>? excludeFields,
+    bool deep = true,
+    bool autoDetectHtml = false,
+  }) async {
+    if (items.isEmpty) return const [];
+    return _mapWithConcurrency(
+      items,
+      _config.maxConcurrentTranslations,
+      (item) => translateMap(
+        item,
+        targetLang,
+        fields: fields,
+        htmlFields: htmlFields,
+        excludeFields: excludeFields,
+        deep: deep,
+        autoDetectHtml: autoDetectHtml,
+      ),
+    );
+  }
+
+  /// Converts a single API JSON map into multiple target languages at once.
+  Future<Map<String, Map<String, dynamic>>> translateMapToMultiple(
+    Map<String, dynamic> data,
+    List<String> targetLangs, {
+    Set<String>? fields,
+    Set<String>? htmlFields,
+    Set<String>? excludeFields,
+    bool deep = true,
+    bool autoDetectHtml = false,
+    bool onlyEnabled = true,
+  }) async {
+    final codes = targetLangs
+        .map((c) => c.toLowerCase())
+        .where((c) => !onlyEnabled || isConversionEnabledFor(c))
+        .toSet()
+        .toList(growable: false);
+
+    if (codes.isEmpty) return const {};
+
+    final entries = await _mapWithConcurrency(
+      codes,
+      _config.maxConcurrentTranslations,
+      (code) async => MapEntry(
+        code,
+        await translateMap(
+          data,
+          code,
+          fields: fields,
+          htmlFields: htmlFields,
+          excludeFields: excludeFields,
+          deep: deep,
+          autoDetectHtml: autoDetectHtml,
+        ),
+      ),
+    );
+    return Map<String, Map<String, dynamic>>.fromEntries(entries);
+  }
+
+  /// Type-safe wrapper around [translateMap] for any serializable Dart model.
+  Future<T> translateModel<T>(
+    T model,
+    String targetLang, {
+    required Map<String, dynamic> Function(T) toJson,
+    required T Function(Map<String, dynamic>) fromJson,
+    Set<String>? fields,
+    Set<String>? htmlFields,
+    Set<String>? excludeFields,
+    bool deep = true,
+    bool autoDetectHtml = false,
+  }) async {
+    final translated = await translateMap(
+      toJson(model),
+      targetLang,
+      fields: fields,
+      htmlFields: htmlFields,
+      excludeFields: excludeFields,
+      deep: deep,
+      autoDetectHtml: autoDetectHtml,
+    );
+    return fromJson(translated);
+  }
+
+  void _collectMapJobs(
+    Map<String, dynamic> map, {
+    required List<_JsonTranslationJob> jobs,
+    required Set<String>? fields,
+    required Set<String> htmlFields,
+    required Set<String> excludeFields,
+    required bool deep,
+    required bool autoDetectHtml,
+  }) {
+    for (final key in map.keys.toList(growable: false)) {
+      final value = map[key];
+      final lowerKey = key.toLowerCase();
+      final isHtmlField = htmlFields.contains(lowerKey);
+      final explicitlyIncluded =
+          fields == null || fields.contains(lowerKey) || isHtmlField;
+
+      if (value is String) {
+        final shouldInclude =
+            fields != null
+                ? (fields.contains(lowerKey) || isHtmlField)
+                : !excludeFields.contains(lowerKey);
+        if (shouldInclude &&
+            value.trim().isNotEmpty &&
+            !BhashaTextSanitizer.isNonTranslatableToken(
+              value,
+              skipUrlsAndEmails: _config.skipUrlsAndEmails,
+            )) {
+          final isHtml =
+              isHtmlField || (autoDetectHtml && _looksLikeHtml(value));
+          jobs.add(
+            _JsonTranslationJob(
+              source: value,
+              isHtml: isHtml,
+              apply: (translated) => map[key] = translated,
+            ),
+          );
+        }
+      } else if (deep && value is Map) {
+        final nested = value.cast<String, dynamic>();
+        _collectMapJobs(
+          nested,
+          jobs: jobs,
+          fields: fields,
+          htmlFields: htmlFields,
+          excludeFields: excludeFields,
+          deep: deep,
+          autoDetectHtml: autoDetectHtml,
+        );
+      } else if (deep && value is List) {
+        _collectListJobs(
+          value,
+          parentEligible:
+              explicitlyIncluded && !excludeFields.contains(lowerKey),
+          parentIsHtml: isHtmlField,
+          jobs: jobs,
+          fields: fields,
+          htmlFields: htmlFields,
+          excludeFields: excludeFields,
+          deep: deep,
+          autoDetectHtml: autoDetectHtml,
+        );
+      }
+    }
+  }
+
+  void _collectListJobs(
+    List<dynamic> list, {
+    required bool parentEligible,
+    required bool parentIsHtml,
+    required List<_JsonTranslationJob> jobs,
+    required Set<String>? fields,
+    required Set<String> htmlFields,
+    required Set<String> excludeFields,
+    required bool deep,
+    required bool autoDetectHtml,
+  }) {
+    for (var i = 0; i < list.length; i++) {
+      final item = list[i];
+      if (item is String && parentEligible) {
+        if (item.trim().isNotEmpty &&
+            !BhashaTextSanitizer.isNonTranslatableToken(
+              item,
+              skipUrlsAndEmails: _config.skipUrlsAndEmails,
+            )) {
+          final isHtml =
+              parentIsHtml || (autoDetectHtml && _looksLikeHtml(item));
+          final index = i;
+          jobs.add(
+            _JsonTranslationJob(
+              source: item,
+              isHtml: isHtml,
+              apply: (translated) => list[index] = translated,
+            ),
+          );
+        }
+      } else if (item is Map) {
+        final nested = item.cast<String, dynamic>();
+        _collectMapJobs(
+          nested,
+          jobs: jobs,
+          fields: fields,
+          htmlFields: htmlFields,
+          excludeFields: excludeFields,
+          deep: deep,
+          autoDetectHtml: autoDetectHtml,
+        );
+      } else if (item is List) {
+        _collectListJobs(
+          item,
+          parentEligible: parentEligible,
+          parentIsHtml: parentIsHtml,
+          jobs: jobs,
+          fields: fields,
+          htmlFields: htmlFields,
+          excludeFields: excludeFields,
+          deep: deep,
+          autoDetectHtml: autoDetectHtml,
+        );
+      }
+    }
+  }
+
+  static dynamic _deepCloneValue(dynamic value) {
+    if (value is Map) {
+      return value.map<String, dynamic>(
+        (k, v) => MapEntry(k.toString(), _deepCloneValue(v)),
+      );
+    }
+    if (value is List) {
+      return value.map(_deepCloneValue).toList();
+    }
+    return value;
+  }
+
+  static bool _looksLikeHtml(String text) =>
+      RegExp(r'<[a-zA-Z][^>]*>').hasMatch(text);
+
+  /// Translates HTML markup using block-level segmentation + smart inline
+  /// token masking (`[[_T0_]]`) so inline formatting (`<b>`, `<strong>`, `<a>`,
+  /// `<span>`, `<i>`) stays grammatically coherent in SOV/RTL/Indic sentences,
+  /// while comments, `<script>`, `<style>`, `<code>`, and `<pre>` remain verbatim.
   Future<String> translateHtml(String htmlContent, String targetLang) async {
     final cleanInput = BhashaTextSanitizer.sanitizeForWordWrap(htmlContent);
     if (cleanInput.trim().isEmpty) return cleanInput;
+
+    if (!isConversionEnabledFor(targetLang)) {
+      return cleanInput;
+    }
 
     if (_shouldSkipSameLanguage(cleanInput, targetLang)) {
       return cleanInput;
@@ -316,21 +769,25 @@ class BhashaTranslationEngine {
     String targetLang,
     String cacheKey,
   ) async {
-    // Match non-translatable blocks (comments, script, style, code, pre) or any HTML tag
-    final tokenRegex = RegExp(
-      r'<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>|<code\b[^>]*>[\s\S]*?<\/code>|<pre\b[^>]*>[\s\S]*?<\/pre>|<[^>]+>',
+    // Match verbatim non-translatable blocks or block-level HTML tags
+    final blockOrVerbatimRegex = RegExp(
+      r'<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>|<code\b[^>]*>[\s\S]*?<\/code>|<pre\b[^>]*>[\s\S]*?<\/pre>|<(?:\/?(?:p|div|h[1-6]|li|ul|ol|blockquote|table|thead|tbody|tfoot|tr|th|td|br|hr|article|section|header|footer|figure|figcaption)|img|video|audio)(?:\s+[^>]*)?\/?>',
       caseSensitive: false,
     );
-    final matches = tokenRegex.allMatches(cleanInput).toList(growable: false);
+    final matches = blockOrVerbatimRegex
+        .allMatches(cleanInput)
+        .toList(growable: false);
+
     if (matches.isEmpty) {
-      final result = await translateText(cleanInput, targetLang);
-      _hotCache.writeSync(cacheKey, result);
-      await _cache.write(cacheKey, result);
-      return result;
+      final result = await _translateInlineBlock(cleanInput, targetLang);
+      final sanitized = _sanitize(result, languageCode: targetLang);
+      _hotCache.writeSync(cacheKey, sanitized);
+      await _cache.write(cacheKey, sanitized);
+      return sanitized;
     }
 
     final segments = <_HtmlSegment>[];
-    int lastEnd = 0;
+    var lastEnd = 0;
     for (final match in matches) {
       if (match.start > lastEnd) {
         segments.add(
@@ -361,16 +818,73 @@ class BhashaTranslationEngine {
         if (segment.isTagOrVerbatim || segment.value.trim().isEmpty) {
           return segment.value;
         }
-        return translateText(segment.value, targetLang);
+        return _translateInlineBlock(segment.value, targetLang);
       },
     );
 
-    final translatedHtml = BhashaTextSanitizer.sanitizeForWordWrap(
+    final translatedHtml = _sanitize(
       translatedChunks.join(),
+      languageCode: targetLang,
     );
     _hotCache.writeSync(cacheKey, translatedHtml);
     await _cache.write(cacheKey, translatedHtml);
     return translatedHtml;
+  }
+
+  /// Masks inline formatting tags (`<b>`, `<strong>`, `<a>`, `<span>`, `<i>`,
+  /// etc.) as `[[_T0_]]` so the translator translates the entire grammatical
+  /// sentence as a single coherent unit, then restores the original tags.
+  Future<String> _translateInlineBlock(String block, String targetLang) async {
+    final trimmed = block.trim();
+    if (trimmed.isEmpty) return block;
+
+    final leadingWs = RegExp(r'^\s+').stringMatch(block) ?? '';
+    final trailingWs = RegExp(r'\s+$').stringMatch(block) ?? '';
+
+    final inlineRegex = RegExp(r'<[^>]+>');
+    final matches = inlineRegex.allMatches(trimmed).toList(growable: false);
+
+    if (matches.isEmpty) {
+      final res = await translateText(trimmed, targetLang);
+      return '$leadingWs$res$trailingWs';
+    }
+
+    final tokens = <String>[];
+    var lastEnd = 0;
+    final maskedBuffer = StringBuffer();
+    for (var i = 0; i < matches.length; i++) {
+      final match = matches[i];
+      if (match.start > lastEnd) {
+        maskedBuffer.write(trimmed.substring(lastEnd, match.start));
+      }
+      tokens.add(trimmed.substring(match.start, match.end));
+      maskedBuffer.write('[[_T${i}_]]');
+      lastEnd = match.end;
+    }
+    if (lastEnd < trimmed.length) {
+      maskedBuffer.write(trimmed.substring(lastEnd));
+    }
+
+    var translated = await translateText(maskedBuffer.toString(), targetLang);
+
+    // Tolerant unmasking if translator inserted whitespace or changed case
+    translated = translated.replaceAllMapped(
+      RegExp(r'\[\s*\[\s*_\s*[Tt](\d+)\s*_\s*\]\s*\]'),
+      (m) {
+        final idx = int.tryParse(m[1] ?? '');
+        if (idx != null && idx >= 0 && idx < tokens.length) {
+          return tokens[idx];
+        }
+        return m[0]!;
+      },
+    );
+
+    for (var i = 0; i < tokens.length; i++) {
+      translated = translated.replaceAll('[[_T${i}_]]', tokens[i]);
+    }
+
+    final sanitized = _sanitize(translated, languageCode: targetLang);
+    return '$leadingWs$sanitized$trailingWs';
   }
 
   bool _shouldSkipSameLanguage(String text, String targetLang) {
@@ -414,7 +928,6 @@ class BhashaTranslationEngine {
     return '${code}_${src}_${kind}_${_fnv1a64(text)}_${text.length}';
   }
 
-  /// Deterministic 64-bit FNV-1a hash encoded in base-36 for compact cache keys.
   static String _fnv1a64(String input) {
     var hash = BigInt.parse('cbf29ce484222325', radix: 16);
     final prime = BigInt.parse('100000001b3', radix: 16);
@@ -460,4 +973,15 @@ class _HtmlSegment {
   final String value;
   final bool isTagOrVerbatim;
   const _HtmlSegment(this.value, {required this.isTagOrVerbatim});
+}
+
+class _JsonTranslationJob {
+  final String source;
+  final bool isHtml;
+  final void Function(String translated) apply;
+  const _JsonTranslationJob({
+    required this.source,
+    required this.isHtml,
+    required this.apply,
+  });
 }

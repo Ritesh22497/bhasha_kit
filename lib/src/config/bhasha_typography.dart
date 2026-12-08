@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-/// Per-language / per-script typography settings used to keep Indic and Latin
-/// scripts crisp, readable, and properly spaced.
+/// Per-language / per-script typography settings used to keep Indic, RTL, and
+/// Latin scripts crisp, readable, and properly spaced.
 @immutable
 class BhashaTypography {
   /// Optional custom font family name (e.g., from bundled assets or `google_fonts`).
@@ -47,17 +47,118 @@ class BhashaTypography {
     ],
     wordSpacing: 2.4,
     letterSpacing: 0.0,
+    lineHeight: 1.75,
+    defaultTextAlign: TextAlign.start,
+    preventNegativeLetterSpacing: true,
+  );
+
+  /// Preset tuned for Odia script (`or`).
+  static const BhashaTypography odiaDefault = BhashaTypography(
+    fontFamilyFallback: [
+      'Noto Sans Oriya',
+      'Kalinga',
+      'Oriya Sangam MN',
+      'Roboto',
+      'sans-serif',
+    ],
+    wordSpacing: 2.4,
+    letterSpacing: 0.0,
+    lineHeight: 1.75,
+    defaultTextAlign: TextAlign.start,
+    preventNegativeLetterSpacing: true,
+  );
+
+  /// Preset tuned for Punjabi Gurmukhi script (`pa`).
+  static const BhashaTypography gurmukhiDefault = BhashaTypography(
+    fontFamilyFallback: ['Noto Sans Gurmukhi', 'Roboto', 'sans-serif'],
+    wordSpacing: 2.4,
+    letterSpacing: 0.0,
+    lineHeight: 1.75,
+    defaultTextAlign: TextAlign.start,
+    preventNegativeLetterSpacing: true,
+  );
+
+  /// Preset tuned for Urdu/Arabic RTL scripts (`ur`, `ar`, `fa`).
+  static const BhashaTypography urduDefault = BhashaTypography(
+    fontFamilyFallback: [
+      'Noto Nastaliq Urdu',
+      'Noto Sans Arabic',
+      'Arial',
+      'sans-serif',
+    ],
+    wordSpacing: 1.5,
+    letterSpacing: 0.0,
+    lineHeight: 1.85,
+    defaultTextAlign: TextAlign.right,
+    preventNegativeLetterSpacing: true,
+  );
+
+  /// Preset tuned for Bengali/Assamese script (`bn`, `as`).
+  static const BhashaTypography bengaliDefault = BhashaTypography(
+    fontFamilyFallback: ['Noto Sans Bengali', 'Roboto', 'sans-serif'],
+    wordSpacing: 1.8,
+    letterSpacing: 0.0,
+    lineHeight: 1.75,
+    defaultTextAlign: TextAlign.start,
+    preventNegativeLetterSpacing: true,
+  );
+
+  /// Preset tuned for Tamil script (`ta`).
+  static const BhashaTypography tamilDefault = BhashaTypography(
+    fontFamilyFallback: ['Noto Sans Tamil', 'Roboto', 'sans-serif'],
+    wordSpacing: 1.8,
+    letterSpacing: 0.0,
     lineHeight: 1.7,
     defaultTextAlign: TextAlign.start,
     preventNegativeLetterSpacing: true,
   );
 
-  /// Preset tuned for non-Devanagari Indic scripts (Tamil, Telugu, Gujarati, Bengali, etc.).
+  /// Preset tuned for Telugu script (`te`).
+  static const BhashaTypography teluguDefault = BhashaTypography(
+    fontFamilyFallback: ['Noto Sans Telugu', 'Roboto', 'sans-serif'],
+    wordSpacing: 1.8,
+    letterSpacing: 0.0,
+    lineHeight: 1.7,
+    defaultTextAlign: TextAlign.start,
+    preventNegativeLetterSpacing: true,
+  );
+
+  /// Preset tuned for Kannada script (`kn`).
+  static const BhashaTypography kannadaDefault = BhashaTypography(
+    fontFamilyFallback: ['Noto Sans Kannada', 'Roboto', 'sans-serif'],
+    wordSpacing: 1.8,
+    letterSpacing: 0.0,
+    lineHeight: 1.7,
+    defaultTextAlign: TextAlign.start,
+    preventNegativeLetterSpacing: true,
+  );
+
+  /// Preset tuned for Malayalam script (`ml`).
+  static const BhashaTypography malayalamDefault = BhashaTypography(
+    fontFamilyFallback: ['Noto Sans Malayalam', 'Roboto', 'sans-serif'],
+    wordSpacing: 1.8,
+    letterSpacing: 0.0,
+    lineHeight: 1.75,
+    defaultTextAlign: TextAlign.start,
+    preventNegativeLetterSpacing: true,
+  );
+
+  /// Preset tuned for Gujarati script (`gu`).
+  static const BhashaTypography gujaratiDefault = BhashaTypography(
+    fontFamilyFallback: ['Noto Sans Gujarati', 'Roboto', 'sans-serif'],
+    wordSpacing: 1.8,
+    letterSpacing: 0.0,
+    lineHeight: 1.7,
+    defaultTextAlign: TextAlign.start,
+    preventNegativeLetterSpacing: true,
+  );
+
+  /// General fallback preset tuned for other Indic scripts.
   static const BhashaTypography indicDefault = BhashaTypography(
     fontFamilyFallback: ['Roboto', 'sans-serif'],
-    wordSpacing: 1.6,
+    wordSpacing: 1.8,
     letterSpacing: 0.0,
-    lineHeight: 1.65,
+    lineHeight: 1.7,
     defaultTextAlign: TextAlign.start,
     preventNegativeLetterSpacing: true,
   );
@@ -126,6 +227,7 @@ class BhashaTypographyHelper {
     'bho',
     'doi',
   };
+  static const Set<String> rtlCodes = {'ur', 'ar', 'fa', 'ps', 'sd'};
   static const Set<String> indicCodes = {
     'hi',
     'mr',
@@ -144,9 +246,21 @@ class BhashaTypographyHelper {
     'pa',
     'or',
     'as',
+    'ur',
   };
 
   static final RegExp _devanagariRegex = RegExp(r'[\u0900-\u097F]');
+  static final RegExp _bengaliRegex = RegExp(r'[\u0980-\u09FF]');
+  static final RegExp _gurmukhiRegex = RegExp(r'[\u0A00-\u0A7F]');
+  static final RegExp _gujaratiRegex = RegExp(r'[\u0A80-\u0AFF]');
+  static final RegExp _odiaRegex = RegExp(r'[\u0B00-\u0B7F]');
+  static final RegExp _tamilRegex = RegExp(r'[\u0B80-\u0BFF]');
+  static final RegExp _teluguRegex = RegExp(r'[\u0C00-\u0C7F]');
+  static final RegExp _kannadaRegex = RegExp(r'[\u0C80-\u0CFF]');
+  static final RegExp _malayalamRegex = RegExp(r'[\u0D00-\u0D7F]');
+  static final RegExp _arabicUrduRegex = RegExp(
+    r'[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]',
+  );
   static final RegExp _indicRegex = RegExp(r'[\u0900-\u0D7F]');
 
   static bool isDevanagariCode(String code) =>
@@ -155,24 +269,70 @@ class BhashaTypographyHelper {
   static bool isIndicCode(String code) =>
       indicCodes.contains(code.toLowerCase());
 
+  static bool isRtlCode(String code) => rtlCodes.contains(code.toLowerCase());
+
   static bool hasDevanagariScript(String text) =>
       text.isNotEmpty && _devanagariRegex.hasMatch(text);
 
   static bool hasIndicScript(String text) =>
       text.isNotEmpty && _indicRegex.hasMatch(text);
 
+  static bool hasRtlScript(String text) =>
+      text.isNotEmpty && _arabicUrduRegex.hasMatch(text);
+
   /// Resolves effective typography by checking explicit override first, then
-  /// Devanagari / Indic script defaults.
+  /// script-matched defaults from [languageCode] or Unicode ranges in [sampleText].
   static BhashaTypography? resolve({
     required String languageCode,
     BhashaTypography? override,
     String sampleText = '',
   }) {
     if (override != null) return override;
-    if (isDevanagariCode(languageCode) || hasDevanagariScript(sampleText)) {
-      return BhashaTypography.devanagariDefault;
+    final code = languageCode.toLowerCase();
+
+    if (isDevanagariCode(code)) return BhashaTypography.devanagariDefault;
+    if (code == 'or') return BhashaTypography.odiaDefault;
+    if (code == 'pa') return BhashaTypography.gurmukhiDefault;
+    if (isRtlCode(code)) return BhashaTypography.urduDefault;
+    if (code == 'bn' || code == 'as') return BhashaTypography.bengaliDefault;
+    if (code == 'ta') return BhashaTypography.tamilDefault;
+    if (code == 'te') return BhashaTypography.teluguDefault;
+    if (code == 'kn') return BhashaTypography.kannadaDefault;
+    if (code == 'ml') return BhashaTypography.malayalamDefault;
+    if (code == 'gu') return BhashaTypography.gujaratiDefault;
+
+    if (sampleText.isNotEmpty) {
+      if (hasDevanagariScript(sampleText)) {
+        return BhashaTypography.devanagariDefault;
+      }
+      if (_odiaRegex.hasMatch(sampleText)) return BhashaTypography.odiaDefault;
+      if (_gurmukhiRegex.hasMatch(sampleText)) {
+        return BhashaTypography.gurmukhiDefault;
+      }
+      if (_arabicUrduRegex.hasMatch(sampleText)) {
+        return BhashaTypography.urduDefault;
+      }
+      if (_bengaliRegex.hasMatch(sampleText)) {
+        return BhashaTypography.bengaliDefault;
+      }
+      if (_tamilRegex.hasMatch(sampleText)) {
+        return BhashaTypography.tamilDefault;
+      }
+      if (_teluguRegex.hasMatch(sampleText)) {
+        return BhashaTypography.teluguDefault;
+      }
+      if (_kannadaRegex.hasMatch(sampleText)) {
+        return BhashaTypography.kannadaDefault;
+      }
+      if (_malayalamRegex.hasMatch(sampleText)) {
+        return BhashaTypography.malayalamDefault;
+      }
+      if (_gujaratiRegex.hasMatch(sampleText)) {
+        return BhashaTypography.gujaratiDefault;
+      }
     }
-    if (isIndicCode(languageCode) || hasIndicScript(sampleText)) {
+
+    if (isIndicCode(code)) {
       return BhashaTypography.indicDefault;
     }
     return null;

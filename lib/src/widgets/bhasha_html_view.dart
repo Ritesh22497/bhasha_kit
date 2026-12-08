@@ -353,7 +353,10 @@ class _BhashaHtmlViewState extends State<BhashaHtmlView> {
   ) {
     final sanitized =
         widget.sanitizeSpacing
-            ? BhashaTextSanitizer.sanitizeForWordWrap(htmlData)
+            ? BhashaTextSanitizer.sanitizeForLanguage(
+              htmlData,
+              provider.currentLanguageCode,
+            )
             : htmlData;
 
     final htmlWidget = Html(
@@ -383,11 +386,13 @@ class _BhashaHtmlViewState extends State<BhashaHtmlView> {
   Widget build(BuildContext context) {
     return Consumer<BhashaProvider>(
       builder: (context, provider, _) {
-        if (!widget.translateDynamic || widget.html.trim().isEmpty) {
+        final langCode = provider.currentLanguageCode;
+        if (!widget.translateDynamic ||
+            !provider.isConversionEnabledFor(langCode) ||
+            widget.html.trim().isEmpty) {
           return _renderHtml(context, provider, widget.html);
         }
 
-        final langCode = provider.currentLanguageCode;
         final cached = provider.engine.getCachedSync(
           widget.html,
           langCode,
@@ -397,7 +402,7 @@ class _BhashaHtmlViewState extends State<BhashaHtmlView> {
           return _renderHtml(context, provider, cached);
         }
 
-        final key = '$langCode::${provider.dictionaryVersion}::${widget.html}';
+        final key = '$langCode::${provider.conversionVersion}::${widget.html}';
         if (_lastKey != key || _pendingFuture == null) {
           _lastKey = key;
           _pendingFuture = provider.translateHtml(

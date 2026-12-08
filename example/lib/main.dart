@@ -5,60 +5,60 @@ void main() {
   runApp(const BhashaKitExampleApp());
 }
 
-/// Demonstrates full customization of `bhasha_kit`:
-/// - Custom static dictionary + `{param}` substitution
-/// - Glossary `protectedTerms`
-/// - `FallbackTranslatorChain` combining a custom translator & Google fallback
-/// - `SharedPrefsTranslationCacheStore` persistence
-/// - Customizable `BhashaText`, `BhashaHtmlView`, `BhashaBadge`, and pickers
+/// Beginner-friendly + full-featured example using `BhashaApp`.
+///
+/// Notice how `BhashaApp` automatically sets up:
+/// - `BhashaScope` + `BhashaProvider`
+/// - Persistent translation disk cache (`SharedPreferences`)
+/// - Script-aware Indic/Odia/Urdu typography & RTL directionality
+/// - Per-language & master conversion ON/OFF persistence
 class BhashaKitExampleApp extends StatelessWidget {
   const BhashaKitExampleApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return BhashaScope(
-      config: BhashaConfig(
-        defaultLanguageCode: 'en',
-        protectedTerms: const ['BhashaKit', 'Flutter'],
-        dictionary: const {
-          'en': {
-            'app_title': 'BhashaKit Showcase',
-            'greeting': 'Welcome, {user}!',
-            'switch_sheet': 'Open Sheet Picker (List)',
-            'switch_dialog': 'Open Dialog Picker (Grid)',
-          },
-          'hi': {
-            'app_title': 'भाषाकिट शोकेस',
-            'greeting': 'स्वागत है, {user}!',
-            'switch_sheet': 'शीट पिकर खोलें (सूची)',
-            'switch_dialog': 'डायलॉग पिकर खोलें (ग्रिड)',
-          },
+    return BhashaApp(
+      debugShowCheckedModeBanner: false,
+      title: 'BhashaKit Example',
+      defaultLanguageCode: 'en',
+      // Brand names or keywords that should NEVER be altered during translation
+      protectedTerms: const ['BhashaKit', 'Flutter', 'The Eminent News'],
+      // Static instant dictionary (works offline and even when dynamic conversion is OFF)
+      dictionary: const {
+        'en': {
+          'app_title': 'BhashaKit Showcase',
+          'greeting': 'Welcome, {user}!',
+          'items_zero': 'No articles',
+          'items_one': '{count} article',
+          'items_other': '{count} articles',
+          'switch_sheet': 'Picker + Toggles',
+          'switch_dialog': 'Grid Picker',
+          'settings_btn': 'Language Settings',
         },
-        cacheStore: SharedPrefsTranslationCacheStore(
-          ttl: const Duration(days: 7),
-        ),
-        translator: FallbackTranslatorChain([
-          CallbackTranslatorAdapter((text, sourceLang, targetLang) async {
-            if (targetLang == 'hi' &&
-                text.contains('Custom translator adapter demo')) {
-              return 'कस्टम अनुवादक एडाप्टर डेमो — BhashaKit और Flutter के साथ।';
-            }
-            return null;
-          }),
-          const GoogleTranslatorAdapter(),
-        ]),
-      ),
-      builder: (context, bhasha) {
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          title: 'BhashaKit Example',
-          locale: bhasha.currentLocale,
-          theme: bhasha.applyTheme(
-            ThemeData(useMaterial3: true, colorSchemeSeed: Colors.indigo),
-          ),
-          home: const ExampleHomeScreen(),
-        );
+        'hi': {
+          'app_title': 'भाषाकिट शोकेस',
+          'greeting': 'स्वागत है, {user}!',
+          'items_zero': 'कोई लेख नहीं',
+          'items_one': '{count} लेख',
+          'items_other': '{count} लेख',
+          'switch_sheet': 'पिकर + टॉगल',
+          'switch_dialog': 'ग्रिड पिकर',
+          'settings_btn': 'भाषा सेटिंग्स',
+        },
       },
+      // Optional custom adapter chain (defaults to GoogleTranslatorAdapter automatically)
+      translator: FallbackTranslatorChain([
+        CallbackTranslatorAdapter((text, sourceLang, targetLang) async {
+          if (targetLang == 'hi' &&
+              text.contains('Custom translator adapter demo')) {
+            return 'कस्टम अनुवादक एडाप्टर डेमो — BhashaKit और Flutter के साथ।';
+          }
+          return null;
+        }),
+        const GoogleTranslatorAdapter(),
+      ]),
+      theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.indigo),
+      home: const ExampleHomeScreen(),
     );
   }
 }
@@ -66,16 +66,18 @@ class BhashaKitExampleApp extends StatelessWidget {
 class ExampleHomeScreen extends StatelessWidget {
   const ExampleHomeScreen({super.key});
 
-  static const _sampleHtml = '''
-  <h3>Daily Update from <b>BhashaKit</b></h3>
-  <p>BhashaKit helps <b>Flutter</b> apps render Hindi, Marathi, Tamil and more with clean word spacing।अगला वाक्य भी साफ़ दिखेगा।</p>
-  <blockquote>Custom blockquote, inline links like <a href="https://flutter.dev">Flutter</a>, and responsive tables work out of the box.</blockquote>
-  <table>
-    <tr><th>Feature</th><th>Customizable</th></tr>
-    <tr><td>Translator</td><td>Adapter / Chain</td></tr>
-    <tr><td>Typography</td><td>Per-language</td></tr>
-  </table>
-  ''';
+  static const _sampleApiArticle = <String, dynamic>{
+    'id': 'art_101',
+    'published_at': '2026-12-08T10:30:00Z',
+    'image_url': 'https://flutter.dev/images/flutter-logo-sharing.png',
+    'headline': 'The Eminent News launches multi-script support with BhashaKit',
+    'summary': 'Switch languages or toggle conversion ON/OFF anytime.',
+    'body':
+        '<p><b>BhashaKit</b> renders Hindi, Odia, Urdu and more with clean '
+        'word spacing।अगला वाक्य भी साफ़ दिखेगा।</p>'
+        '<blockquote>Inline links like <a href="https://flutter.dev">Flutter</a> '
+        'stay grammatically intact inside sentences.</blockquote>',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +91,6 @@ class ExampleHomeScreen extends StatelessWidget {
           ),
         ],
       ),
-
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -104,6 +105,8 @@ class ExampleHomeScreen extends StatelessWidget {
                     params: const {'user': 'Ritesh'},
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
+                  const SizedBox(height: 4),
+                  Text(context.trPlural('items', 3)),
                   const SizedBox(height: 8),
                   const BhashaText(
                     'Custom translator adapter demo for BhashaKit.',
@@ -119,31 +122,55 @@ class ExampleHomeScreen extends StatelessWidget {
             children: [
               FilledButton.icon(
                 onPressed:
-                    () =>
-                        BhashaPickerSheet.show(context, showLanguageCode: true),
+                    () => Bhasha.openPicker(
+                      context,
+                      showConversionToggles: true,
+                      showMasterToggle: true,
+                    ),
                 icon: const Icon(Icons.list_alt_rounded),
                 label: const BhashaText('switch_sheet'),
               ),
               OutlinedButton.icon(
-                onPressed:
-                    () => BhashaPickerDialog.show(
-                      context,
-                      layout: BhashaPickerLayout.grid,
-                      style: const BhashaPickerStyle(
-                        accentColor: Colors.indigo,
-                        gridCrossAxisCount: 2,
-                      ),
-                    ),
+                onPressed: () => Bhasha.openDialogPicker(context),
                 icon: const Icon(Icons.grid_view_rounded),
                 label: const BhashaText('switch_dialog'),
+              ),
+              ElevatedButton.icon(
+                onPressed: () => Bhasha.openSettings(context),
+                icon: const Icon(Icons.tune_rounded),
+                label: const BhashaText('settings_btn'),
               ),
             ],
           ),
           const SizedBox(height: 16),
-          const Card(
+          Card(
             child: Padding(
-              padding: EdgeInsets.all(16),
-              child: BhashaHtmlView(html: _sampleHtml),
+              padding: const EdgeInsets.all(16),
+              child: BhashaApiBuilder.map(
+                data: _sampleApiArticle,
+                fields: const {'headline', 'summary'},
+                htmlFields: const {'body'},
+                builder: (context, article, isTranslating) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (isTranslating) const LinearProgressIndicator(),
+                      Text(
+                        article['headline'] as String,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(article['summary'] as String),
+                      const Divider(height: 20),
+                      BhashaHtmlView(
+                        html: article['body'] as String,
+                        translateDynamic: false,
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ],

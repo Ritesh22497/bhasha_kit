@@ -122,9 +122,9 @@ class _BhashaTextState extends State<BhashaText> {
   Future<String>? _pendingFuture;
   String? _lastCacheKey;
 
-  String _applySanitizer(String value) {
+  String _applySanitizer(String value, String languageCode) {
     return widget.sanitizeSpacing
-        ? BhashaTextSanitizer.sanitizeForWordWrap(value)
+        ? BhashaTextSanitizer.sanitizeForLanguage(value, languageCode)
         : value;
   }
 
@@ -163,7 +163,7 @@ class _BhashaTextState extends State<BhashaText> {
     String value, {
     required bool isTranslating,
   }) {
-    final formatted = _applySanitizer(value);
+    final formatted = _applySanitizer(value, provider.currentLanguageCode);
 
     if (widget.builder != null) {
       return widget.builder!(context, formatted, isTranslating);
@@ -214,7 +214,9 @@ class _BhashaTextState extends State<BhashaText> {
           );
         }
 
-        if (!widget.translateDynamic || widget.text.trim().isEmpty) {
+        if (!widget.translateDynamic ||
+            !provider.isConversionEnabledFor(langCode) ||
+            widget.text.trim().isEmpty) {
           final raw = provider.tr(widget.text, params: widget.params);
           return _buildContent(context, provider, raw, isTranslating: false);
         }
@@ -234,7 +236,7 @@ class _BhashaTextState extends State<BhashaText> {
         }
 
         final cacheKey =
-            '$langCode::${provider.dictionaryVersion}::${widget.text}';
+            '$langCode::${provider.conversionVersion}::${widget.text}';
         if (_lastCacheKey != cacheKey || _pendingFuture == null) {
           _lastCacheKey = cacheKey;
           _pendingFuture = provider.translate(

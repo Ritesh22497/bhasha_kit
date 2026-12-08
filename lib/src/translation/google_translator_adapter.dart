@@ -7,9 +7,11 @@ import 'translator_adapter.dart';
 /// Built-in multi-endpoint translator (`dict-chrome-ex` -> `gtx` -> `MyMemory`).
 ///
 /// Features:
-/// - Automatically chunks long texts (> [maxChunkLength]) at sentence/word
-///   boundaries to prevent HTTP 414 URI-too-long errors.
+/// - Automatically uses `POST` on GTX for payloads > 500 characters and chunks
+///   extra-long texts (> [maxChunkLength]) at sentence/word boundaries.
 /// - Reconstructs multi-sentence responses across all endpoints.
+/// - Applies language-aware syntax sanitization (Indic danda, Urdu punctuation,
+///   Odia NMT/BPE repair).
 /// - Rejects MyMemory quota-warning strings so errors are never cached as text.
 class GoogleTranslatorAdapter extends TranslatorAdapter {
   final Duration timeout;
@@ -28,7 +30,7 @@ class GoogleTranslatorAdapter extends TranslatorAdapter {
     this.timeout = const Duration(seconds: 6),
     this.headers = defaultHeaders,
     this.enableMyMemoryFallback = true,
-    this.maxChunkLength = 1400,
+    this.maxChunkLength = 1800,
     this.client,
   });
 
@@ -37,6 +39,23 @@ class GoogleTranslatorAdapter extends TranslatorAdapter {
         client != null
             ? client!.get(url, headers: requestHeaders)
             : http.get(url, headers: requestHeaders);
+    return future.timeout(timeout);
+  }
+
+  Future<http.Response> _post(
+    Uri url,
+    Map<String, String> body, {
+    Map<String, String>? requestHeaders,
+  }) {
+    final mergedHeaders = <String, String>{
+      ...headers,
+      'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+      if (requestHeaders != null) ...requestHeaders,
+    };
+    final future =
+        client != null
+            ? client!.post(url, headers: mergedHeaders, body: body)
+            : http.post(url, headers: mergedHeaders, body: body);
     return future.timeout(timeout);
   }
 
@@ -67,7 +86,10 @@ class GoogleTranslatorAdapter extends TranslatorAdapter {
       }
       results.add(translated.trim());
     }
-    return BhashaTextSanitizer.sanitizeForWordWrap(results.join(' '));
+    return BhashaTextSanitizer.sanitizeForLanguage(
+      results.join(' '),
+      targetLang,
+    );
   }
 
   Future<String?> _translateSingleChunk(
@@ -75,44 +97,61 @@ class GoogleTranslatorAdapter extends TranslatorAdapter {
     required String sl,
     required String tl,
   }) async {
-    // 1. Primary Endpoint: dict-chrome-ex
-    try {
-      final url = Uri.https(
-        'clients5.google.com',
-        '/translate_a/t',
-        <String, String>{
-          'client': 'dict-chrome-ex',
-          'sl': sl,
-          'tl': tl,
-          'q': trimmed,
-        },
-      );
-      final response = await _get(url, requestHeaders: headers);
-      if (response.statusCode == 200) {
-        final decoded = jsonDecode(response.body);
-        final parsed = _parseDictChromeExResponse(decoded);
-        if (parsed != null && parsed.isNotEmpty) {
-          return BhashaTextSanitizer.sanitizeForWordWrap(parsed);
+    // 1. Primary Endpoint: dict-chrome-ex (for <= 500 chars)
+    if (trimmed.length <= 500) {
+      try {
+        final url = Uri.https(
+          'clients5.google.com',
+          '/translate_a/t',
+          <String, String>{
+            'client': 'dict-chrome-ex',
+            'sl': sl,
+            'tl': tl,
+            'q': trimmed,
+          },
+        );
+        final response = await _get(url, requestHeaders: headers);
+        if (response.statusCode == 200) {
+          final decoded = jsonDecode(response.body);
+          final parsed = _parseDictChromeExResponse(decoded);
+          if (parsed != null && parsed.isNotEmpty) {
+            return BhashaTextSanitizer.sanitizeForLanguage(parsed, tl);
+          }
         }
+      } catch (e) {
+        debugPrint('BhashaKit Google primary endpoint error: $e');
       }
-    } catch (e) {
-      debugPrint('BhashaKit Google primary endpoint error: $e');
     }
 
-    // 2. Secondary Endpoint: translate.googleapis.com (GTX)
+    // 2. GTX Endpoint: translate.googleapis.com (uses POST for > 500 chars)
     try {
-      final url = Uri.https(
-        'translate.googleapis.com',
-        '/translate_a/single',
-        <String, String>{
-          'client': 'gtx',
-          'sl': sl,
-          'tl': tl,
-          'dt': 't',
-          'q': trimmed,
-        },
-      );
-      final response = await _get(url, requestHeaders: headers);
+      final response =
+          trimmed.length > 500
+              ? await _post(
+                Uri.https('translate.googleapis.com', '/translate_a/single'),
+                <String, String>{
+                  'client': 'gtx',
+                  'sl': sl,
+                  'tl': tl,
+                  'dt': 't',
+                  'q': trimmed,
+                },
+              )
+              : await _get(
+                Uri.https(
+                  'translate.googleapis.com',
+                  '/translate_a/single',
+                  <String, String>{
+                    'client': 'gtx',
+                    'sl': sl,
+                    'tl': tl,
+                    'dt': 't',
+                    'q': trimmed,
+                  },
+                ),
+                requestHeaders: headers,
+              );
+
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
         if (decoded is List && decoded.isNotEmpty && decoded[0] is List) {
@@ -122,14 +161,41 @@ class GoogleTranslatorAdapter extends TranslatorAdapter {
               _appendSegment(sb, part[0].toString());
             }
           }
-          final res = BhashaTextSanitizer.sanitizeForWordWrap(
+          final res = BhashaTextSanitizer.sanitizeForLanguage(
             sb.toString().trim(),
+            tl,
           );
           if (res.isNotEmpty) return res;
         }
       }
     } catch (e) {
       debugPrint('BhashaKit Google GTX endpoint error: $e');
+    }
+
+    // Fallback to dict-chrome-ex for > 500 chars if GTX failed and payload fits URL
+    if (trimmed.length > 500 && trimmed.length <= 1200) {
+      try {
+        final url = Uri.https(
+          'clients5.google.com',
+          '/translate_a/t',
+          <String, String>{
+            'client': 'dict-chrome-ex',
+            'sl': sl,
+            'tl': tl,
+            'q': trimmed,
+          },
+        );
+        final response = await _get(url, requestHeaders: headers);
+        if (response.statusCode == 200) {
+          final decoded = jsonDecode(response.body);
+          final parsed = _parseDictChromeExResponse(decoded);
+          if (parsed != null && parsed.isNotEmpty) {
+            return BhashaTextSanitizer.sanitizeForLanguage(parsed, tl);
+          }
+        }
+      } catch (e) {
+        debugPrint('BhashaKit Google dict-chrome-ex fallback error: $e');
+      }
     }
 
     // 3. Tertiary Endpoint: MyMemory fallback
@@ -154,7 +220,7 @@ class GoogleTranslatorAdapter extends TranslatorAdapter {
                 final clean = translatedText.trim();
                 if (clean.isNotEmpty &&
                     !clean.toUpperCase().startsWith('MYMEMORY WARNING')) {
-                  return BhashaTextSanitizer.sanitizeForWordWrap(clean);
+                  return BhashaTextSanitizer.sanitizeForLanguage(clean, tl);
                 }
               }
             }
@@ -171,13 +237,11 @@ class GoogleTranslatorAdapter extends TranslatorAdapter {
   String? _parseDictChromeExResponse(dynamic decoded) {
     if (decoded is! List || decoded.isEmpty) return null;
 
-    // Shape A: ["translated text", "en"]
     if (decoded[0] is String) {
       final first = (decoded[0] as String).trim();
       return first.isEmpty ? null : first;
     }
 
-    // Shape B: [["seg1", "en"], ["seg2", "en"]] or [[["seg1", ...], ["seg2", ...]]]
     final sb = StringBuffer();
     void collect(dynamic node) {
       if (node is List && node.isNotEmpty) {
@@ -202,7 +266,7 @@ class GoogleTranslatorAdapter extends TranslatorAdapter {
       final current = sb.toString();
       final endsWithSpace = RegExp(r'\s$').hasMatch(current);
       final startsWithSpaceOrPunct = RegExp(
-        r'^[\s.,!?;:।॥)\]\-–—]',
+        r'^[\s.,!?;:।॥\u06D4\u060C\u061F)\]\-–—]',
       ).hasMatch(segment);
       if (!endsWithSpace && !startsWithSpaceOrPunct) {
         sb.write(' ');
@@ -217,7 +281,18 @@ class GoogleTranslatorAdapter extends TranslatorAdapter {
     while (remaining.length > maxLen) {
       var splitAt = -1;
       final window = remaining.substring(0, maxLen);
-      for (final sep in ['\n', '. ', '। ', '॥ ', '! ', '? ', '; ', ', ', ' ']) {
+      for (final sep in [
+        '\n',
+        '. ',
+        '। ',
+        '॥ ',
+        '۔ ',
+        '! ',
+        '? ',
+        '; ',
+        ', ',
+        ' ',
+      ]) {
         final idx = window.lastIndexOf(sep);
         if (idx > maxLen ~/ 3) {
           splitAt = idx + sep.length;

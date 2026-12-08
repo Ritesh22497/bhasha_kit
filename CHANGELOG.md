@@ -1,9 +1,9 @@
 ## 0.1.0
 
 * Initial release of `bhasha_kit`.
-* `BhashaConfig`, `BhashaLanguage` (with `indianPresets` and value equality), and `BhashaTypography` / `BhashaTypographyHelper`.
-* `BhashaProvider` (powered by `provider`) with lifecycle-safe `BhashaScope`, runtime `updateDictionary()` / `updateConfig()`, `trPlural()`, `translateBatch()`, and `BuildContext` helpers (`.bhasha`, `.bhashaRead`, `.tr()`, `.trPlural()`).
-* Pluggable `TranslatorAdapter` (`GoogleTranslatorAdapter` with long-text chunking and multi-sentence reconstruction, `CallbackTranslatorAdapter`, `FallbackTranslatorChain`) and true-LRU `TranslationCacheStore` (`MemoryTranslationCacheStore`, coalesced `SharedPrefsTranslationCacheStore`).
-* `BhashaTranslationEngine` with longest-first glossary `protectedTerms`, `{param}` placeholder protection, in-flight request deduplication, bounded concurrency, sync hot-cache lookup, and tag/script-preserving HTML translation.
-* `BhashaTextSanitizer` for Devanagari danda (`।`/`॥`) word-wrap, HTML entity decoding, and script detection.
-* Customizable widgets: `BhashaText`, `BhashaHtmlView`, `BhashaBadge`, `BhashaPickerSheet`, and `BhashaPickerDialog`.
+* `BhashaConfig`, `BhashaConfig.easy`, `BhashaLanguage` (12 presets including Odia `or`, value equality, and `defaultConversionEnabled`), and script-specific `BhashaTypography` presets (`devanagariDefault`, `odiaDefault`, `gurmukhiDefault`, `urduDefault`, `bengaliDefault`, `tamilDefault`, `teluguDefault`, `kannadaDefault`, `malayalamDefault`, `gujaratiDefault`).
+* `BhashaProvider` with lifecycle-safe `BhashaScope`, `Bhasha` static helper facade, `BhashaQuickContextX`, runtime `updateDictionary()` / `updateConfig()`, `trPlural()`, `trMultiple()`, `translateBatch()`, `translateToMultiple()`, `translateMap()`, `translateList()`, `translateModel()`, and persisted master + per-language conversion ON/OFF toggles (`setDynamicTranslationEnabled`, `setLanguageConversionEnabled`, `toggleLanguageConversion`).
+* `BhashaTranslationEngine` with TEN-style block + inline token masking (`[[_T0_]]`) HTML translation, longest-first glossary `protectedTerms`, `{param}` protection, in-flight deduplication, and bounded concurrency.
+* `GoogleTranslatorAdapter` with GTX `POST` for > 500 chars, long-text chunking, multi-sentence reconstruction, and `MyMemory` warning filtering.
+* `BhashaTextSanitizer` with URL masking, HTML text-node-only punctuation normalization (Indic danda `।`/`॥`, Urdu `۔`/`،`/`؟`, Western `.!?`), and Odia NMT/BPE repair (`cleanOdiaText`).
+* Customizable widgets: `BhashaApp` (zero-boilerplate beginner wrapper), `BhashaText`, `BhashaHtmlView`, `BhashaApiBuilder`, `BhashaBadge`, `BhashaPickerSheet`, `BhashaPickerDialog`, and `BhashaLanguageSettingsView`.

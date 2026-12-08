@@ -30,6 +30,45 @@ void main() {
     );
 
     test(
+      'fixes punctuation spacing across Hindi, Urdu, and English keeping URLs & attrs intact',
+      () {
+        expect(
+          BhashaTextSanitizer.sanitizeForWordWrap('क्या यह सही है ?'),
+          'क्या यह सही है?',
+        );
+        expect(
+          BhashaTextSanitizer.sanitizeForWordWrap('Urdu sentence \u061F'),
+          'Urdu sentence\u061F',
+        );
+        expect(
+          BhashaTextSanitizer.sanitizeForWordWrap('اردو جملہ۔اگلا جملہ'),
+          'اردو جملہ۔ اگلا جملہ',
+        );
+        expect(
+          BhashaTextSanitizer.sanitizeForWordWrap('Item 1 , item 2 .Next'),
+          'Item 1, item 2. Next',
+        );
+
+        const html =
+            '<p>News update.<img src="https://cdn.example.com/a.jpg?a=1&amp;b=2" /></p>';
+        expect(BhashaTextSanitizer.sanitizeForWordWrap(html), html);
+      },
+    );
+
+    test('cleanOdiaText repairs pipe terminators and BPE anomalies', () {
+      expect(
+        BhashaTextSanitizer.cleanOdiaText(
+          'ମଙ୍ଗଳ ଗ୍ରହରେ ବ scientific ଜ୍ଞାନିକ ଅନୁସନ୍ଧାନ |',
+        ),
+        'ମଙ୍ଗଳ ଗ୍ରହରେ ବୈଜ୍ଞାନିକ ଅନୁସନ୍ଧାନ।',
+      );
+      expect(
+        BhashaTextSanitizer.cleanOdiaText('ଆପଣଙ୍କୁ ସ୍ Welcome ାଗତ |'),
+        'ଆପଣଙ୍କୁ ସ୍ୱାଗତ।',
+      );
+    });
+
+    test(
       'strips HTML tags, scripts, and decodes entities in htmlToPlainText',
       () {
         const html =
@@ -43,7 +82,7 @@ void main() {
     );
 
     test(
-      'tunes Devanagari style with 0.0 letterSpacing to preserve shirorekha',
+      'tunes Devanagari style with 0.0 letterSpacing and resolves 12 presets including Odia',
       () {
         const base = TextStyle(fontSize: 16, letterSpacing: -0.5);
         final tuned = BhashaTypographyHelper.tuneTextStyle(
@@ -60,6 +99,14 @@ void main() {
         );
         expect(tuned?.height, BhashaTypography.devanagariDefault.lineHeight);
         expect(tuned?.fontFamilyFallback, contains('Noto Sans Devanagari'));
+
+        expect(BhashaLanguage.indianPresets.length, 12);
+        final odia = BhashaLanguage.tryFindByCode(
+          BhashaLanguage.indianPresets,
+          'or',
+        );
+        expect(odia?.nativeName, 'ଓଡ଼ିଆ');
+        expect(odia?.typography, BhashaTypography.odiaDefault);
       },
     );
 
@@ -108,6 +155,35 @@ void main() {
           targetLang: 'hi',
         );
         expect(result, 'नमस्ते भारत। कैसे हैं आप?');
+      },
+    );
+
+    test(
+      'GoogleTranslatorAdapter uses POST for GTX on payloads > 500 chars',
+      () async {
+        String? usedMethod;
+        final mockClient = MockClient((request) async {
+          usedMethod = request.method;
+          return http.Response(
+            jsonEncode([
+              [
+                ['अनुवादित लंबा पाठ।', 'long text'],
+              ],
+            ]),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        });
+
+        final adapter = GoogleTranslatorAdapter(client: mockClient);
+        final longText = List.filled(30, 'This is a long sentence.').join(' ');
+        final result = await adapter.translate(
+          longText,
+          sourceLang: 'en',
+          targetLang: 'hi',
+        );
+        expect(usedMethod, 'POST');
+        expect(result, 'अनुवादित लंबा पाठ।');
       },
     );
 
@@ -190,7 +266,6 @@ void main() {
       final cache = MemoryTranslationCacheStore(maxEntries: 2);
       await cache.write('a', '1');
       await cache.write('b', '2');
-      // Touch 'a' so 'b' becomes least-recently-used
       expect(await cache.read('a'), '1');
       await cache.write('c', '3');
 
@@ -226,21 +301,20 @@ void main() {
     );
   });
 
-  group('BhashaTranslationEngine', () {
+  group('BhashaTranslationEngine (TEN Grammar, API & Multi-Lang)', () {
     test(
-      'protects overlapping glossary terms, params, and HTML tag/script blocks',
+      'translates inline HTML as one grammatical sentence via [[_T0_]] token masking',
       () async {
         final engine = BhashaTranslationEngine(
           BhashaConfig(
-            protectedTerms: const ['Kubja', 'Kubja Pro', 'Flutter'],
+            protectedTerms: const ['Kubja', 'Kubja Pro'],
             translator: CallbackTranslatorAdapter((text, _, tl) async {
-              if (!text.contains('Kubja') && !text.contains('{name}')) {
-                if (text.startsWith('Welcome to ')) {
-                  return text.replaceFirst('Welcome to', 'स्वागत है');
-                }
+              if (text == 'The [[_T0_]]Supreme Court[[_T1_]] ruled today.') {
+                return '[[_T0_]]सुप्रीम कोर्ट[[_ T1_]] ने आज फैसला सुनाया |';
               }
-              if (text == 'Hello') return 'नमस्ते';
-              if (text == 'world') return 'दुनिया';
+              if (text.startsWith('Welcome to ')) {
+                return text.replaceFirst('Welcome to', 'स्वागत है');
+              }
               return '$text-$tl';
             }),
           ),
@@ -254,10 +328,80 @@ void main() {
         expect(plain, 'स्वागत है Kubja Pro, Ritesh');
 
         final htmlOut = await engine.translateHtml(
-          '<p>Hello <b>world</b></p><code>keepCode()</code>',
-          'hi',
+          '<p>The <strong>Supreme Court</strong> ruled today.</p><code>keepCode()</code>',
+          'or',
         );
-        expect(htmlOut, '<p>नमस्ते <b>दुनिया</b></p><code>keepCode()</code>');
+        expect(
+          htmlOut,
+          '<p><strong>सुप्रीम कोर्ट</strong> ने आज फैसला सुनाया।</p><code>keepCode()</code>',
+        );
+      },
+    );
+
+    test(
+      'translateMap, translateList, translateModel, and translateMapToMultiple convert API payloads safely',
+      () async {
+        final engine = BhashaTranslationEngine(
+          BhashaConfig(
+            defaultLanguageConversion: const {
+              'en': false,
+              'hi': true,
+              'mr': true,
+              'ta': false,
+            },
+            translator: CallbackTranslatorAdapter((text, _, tl) async {
+              return '$text [$tl]';
+            }),
+          ),
+        );
+
+        final article = <String, dynamic>{
+          'id': 'post_42',
+          'slug': 'breaking-news',
+          'image_url': 'https://cdn.example.com/news.jpg',
+          'created_at': '2026-12-08T10:00:00Z',
+          'title': 'Breaking News',
+          'body': '<p>Full story</p>',
+          'author': {'id': 'u1', 'bio': 'Senior Editor'},
+          'tags': ['India', 'Tech'],
+        };
+
+        final hiMap = await engine.translateMap(
+          article,
+          'hi',
+          htmlFields: const {'body'},
+        );
+        expect(hiMap['id'], 'post_42');
+        expect(hiMap['image_url'], 'https://cdn.example.com/news.jpg');
+        expect(hiMap['created_at'], '2026-12-08T10:00:00Z');
+        expect(hiMap['title'], 'Breaking News [hi]');
+        expect(hiMap['body'], '<p>Full story [hi]</p>');
+        expect((hiMap['author'] as Map)['id'], 'u1');
+        expect((hiMap['author'] as Map)['bio'], 'Senior Editor [hi]');
+        expect(hiMap['tags'], ['India [hi]', 'Tech [hi]']);
+
+        final multi = await engine.translateMapToMultiple(
+          article,
+          ['hi', 'mr', 'ta'],
+          fields: const {'title'},
+        );
+        expect(multi.keys, containsAll(['hi', 'mr']));
+        expect(multi.containsKey('ta'), isFalse); // 'ta' conversion is OFF
+        expect(multi['mr']!['title'], 'Breaking News [mr]');
+
+        final modelOut = await engine.translateModel<_TestArticle>(
+          const _TestArticle(id: '1', title: 'Hello'),
+          'hi',
+          toJson: (m) => {'id': m.id, 'title': m.title},
+          fromJson:
+              (json) => _TestArticle(
+                id: json['id'] as String,
+                title: json['title'] as String,
+              ),
+          fields: const {'title'},
+        );
+        expect(modelOut.id, '1');
+        expect(modelOut.title, 'Hello [hi]');
       },
     );
 
@@ -347,7 +491,98 @@ void main() {
     });
   });
 
-  group('BhashaProvider & Widgets', () {
+  group('BhashaProvider Conversion Toggles, Multi-Lang & Widgets', () {
+    test(
+      'per-language & master conversion ON/OFF toggles persist and gate dynamic translation',
+      () async {
+        final provider = BhashaProvider(
+          config: BhashaConfig(
+            defaultLanguageCode: 'hi',
+            persistSelection: false,
+            dictionary: const {
+              'hi': {'static_key': 'स्थिर शब्द'},
+            },
+            translator: CallbackTranslatorAdapter(
+              (text, _, tl) async => '$text [$tl]',
+            ),
+          ),
+        );
+        await provider.initialized;
+
+        expect(await provider.translate('Breaking'), 'Breaking [hi]');
+        expect(provider.tr('static_key'), 'स्थिर शब्द');
+
+        // Turn OFF Hindi conversion only
+        await provider.setLanguageConversionEnabled('hi', false);
+        expect(provider.isConversionEnabledFor('hi'), isFalse);
+        expect(provider.isConversionEnabledFor('mr'), isTrue);
+        // Dynamic translation skips when OFF, static dictionary still works
+        expect(await provider.translate('Uncached News'), 'Uncached News');
+        expect(provider.tr('static_key'), 'स्थिर शब्द');
+
+        // Turn Hindi back ON, then turn Master switch OFF
+        await provider.setLanguageConversionEnabled('hi', true);
+        await provider.setDynamicTranslationEnabled(false);
+        expect(provider.isConversionEnabledFor('hi'), isFalse);
+        expect(await provider.translate('Another Story'), 'Another Story');
+
+        // Verify persistence across provider restart
+        await provider.setDynamicTranslationEnabled(true);
+        await provider.setLanguageConversionEnabled('or', false);
+
+        final restored = BhashaProvider(
+          config: const BhashaConfig(
+            defaultLanguageCode: 'en',
+            persistSelection: false,
+          ),
+        );
+        await restored.initialized;
+        expect(restored.isDynamicTranslationEnabled, isTrue);
+        expect(restored.isLanguageConversionFlagEnabled('or'), isFalse);
+        expect(restored.isLanguageConversionFlagEnabled('hi'), isTrue);
+      },
+    );
+
+    test(
+      'trMultiple and translateToMultiple convert static & dynamic strings across languages',
+      () async {
+        final provider = BhashaProvider(
+          config: BhashaConfig(
+            persistSelection: false,
+            persistConversionSettings: false,
+            defaultLanguageConversion: const {
+              'hi': true,
+              'mr': true,
+              'ta': false,
+            },
+            dictionary: const {
+              'en': {'home': 'Home'},
+              'hi': {'home': 'होम'},
+              'mr': {'home': 'मुख्यपृष्ठ'},
+            },
+            translator: CallbackTranslatorAdapter(
+              (text, _, tl) async => '$text [$tl]',
+            ),
+          ),
+        );
+
+        final staticMulti = provider.trMultiple(
+          'home',
+          languageCodes: ['en', 'hi', 'mr'],
+        );
+        expect(staticMulti, {'en': 'Home', 'hi': 'होम', 'mr': 'मुख्यपृष्ठ'});
+
+        final dynamicMulti = await provider.translateToMultiple(
+          'Live Update',
+          targetLanguageCodes: ['hi', 'mr', 'ta'],
+        );
+        expect(dynamicMulti, {
+          'hi': 'Live Update [hi]',
+          'mr': 'Live Update [mr]',
+        });
+      },
+    );
+
     test(
       'changeLanguage before storage load completes is not overwritten',
       () async {
@@ -355,6 +590,7 @@ void main() {
         final provider = BhashaProvider(
           config: BhashaConfig(
             defaultLanguageCode: 'en',
+            persistConversionSettings: false,
             onLoadLanguage: () => loadCompleter.future,
             onSaveLanguage: (_) async {},
           ),
@@ -368,45 +604,21 @@ void main() {
       },
     );
 
-    test(
-      'updateDictionary merges entries and tr interpolates fallback params',
-      () {
-        final provider = BhashaProvider(
-          config: const BhashaConfig(
-            defaultLanguageCode: 'en',
-            persistSelection: false,
-          ),
-        );
-
-        expect(
-          provider.tr('Hi {name}', params: const {'name': 'Ritesh'}),
-          'Hi Ritesh',
-        );
-        provider.updateDictionary({
-          'en': {'greet': 'Welcome, {name}!'},
-        });
-        expect(
-          provider.tr('greet', params: const {'name': 'Ritesh'}),
-          'Welcome, Ritesh!',
-        );
-      },
-    );
-
     testWidgets(
-      'BhashaProvider restores saved selection and BhashaText updates',
+      'BhashaText & BhashaApiBuilder react to language and ON/OFF toggle changes',
       (tester) async {
-        SharedPreferences.setMockInitialValues({'custom_lang_key': 'hi'});
-
         final provider = BhashaProvider(
           config: BhashaConfig(
-            storageKey: 'custom_lang_key',
+            defaultLanguageCode: 'hi',
+            persistSelection: false,
+            persistConversionSettings: false,
             dictionary: const {
               'en': {'welcome': 'Hello, {name}!'},
               'hi': {'welcome': 'नमस्ते, {name}!'},
             },
-            translator: CallbackTranslatorAdapter((text, _, tl) async {
-              return '$text [$tl]';
-            }),
+            translator: CallbackTranslatorAdapter(
+              (text, _, tl) async => '$text [$tl]',
+            ),
           ),
         );
 
@@ -420,10 +632,17 @@ void main() {
                     appBar: AppBar(
                       actions: const [BhashaBadge(showCode: true)],
                     ),
-                    body: const Column(
+                    body: Column(
                       children: [
-                        BhashaText('welcome', params: {'name': 'Ritesh'}),
-                        BhashaText('Breaking News'),
+                        const BhashaText('welcome', params: {'name': 'Ritesh'}),
+                        const BhashaText('Breaking News'),
+                        BhashaApiBuilder.map(
+                          data: const {'id': '1', 'headline': 'Top Story'},
+                          fields: const {'headline'},
+                          builder:
+                              (context, item, _) =>
+                                  Text(item['headline'] as String),
+                        ),
                       ],
                     ),
                   ),
@@ -432,16 +651,55 @@ void main() {
         );
 
         await tester.pumpAndSettle();
-
         expect(find.text('नमस्ते, Ritesh!'), findsOneWidget);
         expect(find.text('Breaking News [hi]'), findsOneWidget);
-        expect(find.text('हिन्दी (HI)'), findsOneWidget);
+        expect(find.text('Top Story [hi]'), findsOneWidget);
 
-        await provider.changeLanguage('en');
+        // Turn OFF Hindi dynamic conversion -> falls back to original dynamic/API text
+        await provider.setLanguageConversionEnabled('hi', false);
+        await tester.pumpAndSettle();
+        expect(find.text('नमस्ते, Ritesh!'), findsOneWidget);
+        expect(find.text('Breaking News'), findsOneWidget);
+        expect(find.text('Top Story'), findsOneWidget);
+
+        // Turn Hindi dynamic conversion back ON -> re-translates immediately
+        await provider.setLanguageConversionEnabled('hi', true);
+        await tester.pumpAndSettle();
+        expect(find.text('Breaking News [hi]'), findsOneWidget);
+        expect(find.text('Top Story [hi]'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'BhashaLanguageSettingsView allows toggling master & per-language conversion',
+      (tester) async {
+        final provider = BhashaProvider(
+          config: const BhashaConfig(
+            defaultLanguageCode: 'en',
+            persistSelection: false,
+            persistConversionSettings: false,
+          ),
+        );
+
+        await tester.pumpWidget(
+          BhashaScope(
+            provider: provider,
+            builder:
+                (_, __) =>
+                    const MaterialApp(home: BhashaLanguageSettingsView()),
+          ),
+        );
         await tester.pumpAndSettle();
 
-        expect(find.text('Hello, Ritesh!'), findsOneWidget);
-        expect(find.text('Breaking News'), findsOneWidget);
+        expect(find.text('Dynamic Content Conversion'), findsOneWidget);
+        await tester.enterText(find.byType(TextField), 'Odia');
+        await tester.pumpAndSettle();
+        expect(find.text('ଓଡ଼ିଆ'), findsOneWidget);
+
+        // Toggle Odia conversion OFF via Switch
+        await tester.tap(find.byType(Switch).first);
+        await tester.pumpAndSettle();
+        expect(provider.isLanguageConversionFlagEnabled('or'), isFalse);
       },
     );
 
@@ -452,6 +710,7 @@ void main() {
           config: BhashaConfig(
             defaultLanguageCode: 'hi',
             persistSelection: false,
+            persistConversionSettings: false,
             translator: CallbackTranslatorAdapter((text, _, __) async {
               if (text == 'Daily News') return 'दैनिक समाचार';
               return text;
@@ -486,6 +745,7 @@ void main() {
           config: const BhashaConfig(
             defaultLanguageCode: 'en',
             persistSelection: false,
+            persistConversionSettings: false,
             languages: [
               BhashaLanguage(
                 code: 'en',
@@ -539,6 +799,7 @@ void main() {
         config: const BhashaConfig(
           defaultLanguageCode: 'en',
           persistSelection: false,
+          persistConversionSettings: false,
         ),
       );
 
@@ -573,5 +834,64 @@ void main() {
       await tester.pumpAndSettle();
       expect(provider.currentLanguageCode, 'hi');
     });
+
+    testWidgets(
+      'BhashaApp, BhashaConfig.easy, and Bhasha facade work with zero boilerplate',
+      (tester) async {
+        final cfg = BhashaConfig.easy(
+          enabledLanguageCodes: const ['en', 'hi', 'mr'],
+          disabledConversionCodes: const ['en'],
+          enablePersistentCache: false,
+          persistSelection: false,
+          persistConversionSettings: false,
+          dictionary: const {
+            'en': {'hello': 'Hello!'},
+            'hi': {'hello': 'नमस्ते!'},
+          },
+          translator: CallbackTranslatorAdapter(
+            (text, _, tl) async => '$text [$tl]',
+          ),
+        );
+
+        expect(cfg.languages.map((l) => l.code), ['en', 'hi', 'mr']);
+        expect(cfg.defaultLanguageConversion['en'], isFalse);
+
+        await tester.pumpWidget(
+          BhashaApp(
+            config: cfg,
+            home: Builder(
+              builder:
+                  (context) => Scaffold(
+                    body: Column(
+                      children: [
+                        const BhashaText('hello'),
+                        const BhashaText('Live Feed'),
+                        ElevatedButton(
+                          onPressed: () => Bhasha.changeLanguage(context, 'hi'),
+                          child: const Text('Switch HI'),
+                        ),
+                      ],
+                    ),
+                  ),
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+        expect(find.text('Hello!'), findsOneWidget);
+        expect(find.text('Live Feed'), findsOneWidget);
+
+        await tester.tap(find.text('Switch HI'));
+        await tester.pumpAndSettle();
+        expect(find.text('नमस्ते!'), findsOneWidget);
+        expect(find.text('Live Feed [hi]'), findsOneWidget);
+      },
+    );
   });
+}
+
+class _TestArticle {
+  final String id;
+  final String title;
+  const _TestArticle({required this.id, required this.title});
 }

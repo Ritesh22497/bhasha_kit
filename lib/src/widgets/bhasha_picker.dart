@@ -84,6 +84,8 @@ class _BhashaPickerContent extends StatefulWidget {
   final bool showFlags;
   final bool showLanguageCode;
   final bool closeOnSelect;
+  final bool showConversionToggles;
+  final bool showMasterToggle;
   final BhashaPickerHeaderBuilder? headerBuilder;
   final BhashaPickerItemBuilder? itemBuilder;
   final WidgetBuilder? emptyBuilder;
@@ -99,6 +101,8 @@ class _BhashaPickerContent extends StatefulWidget {
     required this.showFlags,
     required this.showLanguageCode,
     required this.closeOnSelect,
+    this.showConversionToggles = false,
+    this.showMasterToggle = false,
     this.headerBuilder,
     this.itemBuilder,
     this.emptyBuilder,
@@ -202,6 +206,30 @@ class _BhashaPickerContentState extends State<_BhashaPickerContent> {
                         isDense: true,
                         border: OutlineInputBorder(borderRadius: itemRadius),
                       ),
+                ),
+              ],
+              if (widget.showMasterToggle) ...[
+                const SizedBox(height: 8),
+                SwitchListTile.adaptive(
+                  dense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  title: Text(
+                    'Dynamic Conversion',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    provider.isDynamicTranslationEnabled
+                        ? 'Auto-translating dynamic text & API data'
+                        : 'Paused (using static dictionary only)',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.hintColor,
+                    ),
+                  ),
+                  value: provider.isDynamicTranslationEnabled,
+                  onChanged:
+                      (val) => provider.setDynamicTranslationEnabled(val),
                 ),
               ],
               const SizedBox(height: 12),
@@ -333,7 +361,19 @@ class _BhashaPickerContentState extends State<_BhashaPickerContent> {
                   ],
                 ),
               ),
-              if (isSelected)
+              if (widget.showConversionToggles &&
+                  widget.layout == BhashaPickerLayout.list) ...[
+                Switch.adaptive(
+                  value: provider.isLanguageConversionFlagEnabled(lang.code),
+                  onChanged:
+                      provider.isDynamicTranslationEnabled
+                          ? (val) => provider.setLanguageConversionEnabled(
+                            lang.code,
+                            val,
+                          )
+                          : null,
+                ),
+              ] else if (isSelected)
                 Icon(Icons.check_circle_rounded, color: accent, size: 20),
             ],
           ),
@@ -372,6 +412,12 @@ class BhashaPickerSheet extends StatelessWidget {
   /// Whether selecting a language pops the sheet automatically.
   final bool closeOnSelect;
 
+  /// Whether to render per-language conversion ON/OFF switches in list layout.
+  final bool showConversionToggles;
+
+  /// Whether to render the global dynamic conversion ON/OFF switch.
+  final bool showMasterToggle;
+
   /// Optional custom header widget builder.
   final BhashaPickerHeaderBuilder? headerBuilder;
 
@@ -396,6 +442,8 @@ class BhashaPickerSheet extends StatelessWidget {
     this.showFlags = true,
     this.showLanguageCode = false,
     this.closeOnSelect = true,
+    this.showConversionToggles = false,
+    this.showMasterToggle = false,
     this.headerBuilder,
     this.itemBuilder,
     this.emptyBuilder,
@@ -416,6 +464,8 @@ class BhashaPickerSheet extends StatelessWidget {
     bool showLanguageCode = false,
     bool closeOnSelect = true,
     bool useRootNavigator = false,
+    bool showConversionToggles = false,
+    bool showMasterToggle = false,
     BhashaPickerHeaderBuilder? headerBuilder,
     BhashaPickerItemBuilder? itemBuilder,
     WidgetBuilder? emptyBuilder,
@@ -450,6 +500,8 @@ class BhashaPickerSheet extends StatelessWidget {
                 showFlags: showFlags,
                 showLanguageCode: showLanguageCode,
                 closeOnSelect: closeOnSelect,
+                showConversionToggles: showConversionToggles,
+                showMasterToggle: showMasterToggle,
                 headerBuilder: headerBuilder,
                 itemBuilder: itemBuilder,
                 emptyBuilder: emptyBuilder,
@@ -474,6 +526,8 @@ class BhashaPickerSheet extends StatelessWidget {
       showFlags: showFlags,
       showLanguageCode: showLanguageCode,
       closeOnSelect: closeOnSelect,
+      showConversionToggles: showConversionToggles,
+      showMasterToggle: showMasterToggle,
       headerBuilder: headerBuilder,
       itemBuilder: itemBuilder,
       emptyBuilder: emptyBuilder,
@@ -511,6 +565,12 @@ class BhashaPickerDialog extends StatelessWidget {
   /// Whether selecting a language pops the dialog automatically.
   final bool closeOnSelect;
 
+  /// Whether to render per-language conversion ON/OFF switches in list layout.
+  final bool showConversionToggles;
+
+  /// Whether to render the global dynamic conversion ON/OFF switch.
+  final bool showMasterToggle;
+
   /// Optional custom header widget builder.
   final BhashaPickerHeaderBuilder? headerBuilder;
 
@@ -535,6 +595,8 @@ class BhashaPickerDialog extends StatelessWidget {
     this.showFlags = true,
     this.showLanguageCode = false,
     this.closeOnSelect = true,
+    this.showConversionToggles = false,
+    this.showMasterToggle = false,
     this.headerBuilder,
     this.itemBuilder,
     this.emptyBuilder,
@@ -555,6 +617,8 @@ class BhashaPickerDialog extends StatelessWidget {
     bool showLanguageCode = false,
     bool closeOnSelect = true,
     bool useRootNavigator = true,
+    bool showConversionToggles = false,
+    bool showMasterToggle = false,
     BhashaPickerHeaderBuilder? headerBuilder,
     BhashaPickerItemBuilder? itemBuilder,
     WidgetBuilder? emptyBuilder,
@@ -584,6 +648,8 @@ class BhashaPickerDialog extends StatelessWidget {
                 showFlags: showFlags,
                 showLanguageCode: showLanguageCode,
                 closeOnSelect: closeOnSelect,
+                showConversionToggles: showConversionToggles,
+                showMasterToggle: showMasterToggle,
                 headerBuilder: headerBuilder,
                 itemBuilder: itemBuilder,
                 emptyBuilder: emptyBuilder,
@@ -606,6 +672,8 @@ class BhashaPickerDialog extends StatelessWidget {
       showFlags: showFlags,
       showLanguageCode: showLanguageCode,
       closeOnSelect: closeOnSelect,
+      showConversionToggles: showConversionToggles,
+      showMasterToggle: showMasterToggle,
       headerBuilder: headerBuilder,
       itemBuilder: itemBuilder,
       emptyBuilder: emptyBuilder,

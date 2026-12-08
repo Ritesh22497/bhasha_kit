@@ -5,7 +5,7 @@ import 'bhasha_typography.dart';
 /// Represents a configurable language entry supported by `BhashaProvider`.
 @immutable
 class BhashaLanguage {
-  /// ISO 639-1 code (e.g. `'en'`, `'hi'`, `'mr'`, `'ur'`).
+  /// ISO 639-1 code (e.g. `'en'`, `'hi'`, `'mr'`, `'ur'`, `'or'`).
   final String code;
 
   /// Optional ISO 3166-1 country code for [Locale].
@@ -23,6 +23,9 @@ class BhashaLanguage {
   /// True for right-to-left languages such as Urdu or Arabic.
   final bool isRtl;
 
+  /// Whether dynamic API/text conversion is enabled by default for this language.
+  final bool defaultConversionEnabled;
+
   /// Optional custom typography overrides for this specific language.
   final BhashaTypography? typography;
 
@@ -36,6 +39,7 @@ class BhashaLanguage {
     required this.nativeName,
     this.flag = '',
     this.isRtl = false,
+    this.defaultConversionEnabled = true,
     this.typography,
     this.metadata = const {},
   });
@@ -56,6 +60,7 @@ class BhashaLanguage {
     String? nativeName,
     String? flag,
     bool? isRtl,
+    bool? defaultConversionEnabled,
     BhashaTypography? typography,
     Map<String, Object?>? metadata,
   }) {
@@ -66,6 +71,8 @@ class BhashaLanguage {
       nativeName: nativeName ?? this.nativeName,
       flag: flag ?? this.flag,
       isRtl: isRtl ?? this.isRtl,
+      defaultConversionEnabled:
+          defaultConversionEnabled ?? this.defaultConversionEnabled,
       typography: typography ?? this.typography,
       metadata: metadata ?? this.metadata,
     );
@@ -81,6 +88,7 @@ class BhashaLanguage {
         other.nativeName == nativeName &&
         other.flag == flag &&
         other.isRtl == isRtl &&
+        other.defaultConversionEnabled == defaultConversionEnabled &&
         other.typography == typography &&
         mapEquals(other.metadata, metadata);
   }
@@ -93,6 +101,7 @@ class BhashaLanguage {
     nativeName,
     flag,
     isRtl,
+    defaultConversionEnabled,
     typography,
     Object.hashAllUnordered(
       metadata.entries.map((e) => Object.hash(e.key, e.value)),
@@ -101,9 +110,10 @@ class BhashaLanguage {
 
   @override
   String toString() =>
-      'BhashaLanguage(code: $code, name: $name, nativeName: $nativeName, isRtl: $isRtl)';
+      'BhashaLanguage(code: $code, name: $name, nativeName: $nativeName, '
+      'isRtl: $isRtl, conversion: $defaultConversionEnabled)';
 
-  /// Ready-to-use default set of common English + Indian languages.
+  /// Ready-to-use default set of English + 11 Indian languages (12 total).
   static const List<BhashaLanguage> indianPresets = [
     BhashaLanguage(
       code: 'en',
@@ -131,55 +141,63 @@ class BhashaLanguage {
       nativeName: 'اردو',
       flag: '🇮🇳',
       isRtl: true,
+      typography: BhashaTypography.urduDefault,
     ),
     BhashaLanguage(
       code: 'ta',
       name: 'Tamil',
       nativeName: 'தமிழ்',
       flag: '🇮🇳',
-      typography: BhashaTypography.indicDefault,
+      typography: BhashaTypography.tamilDefault,
     ),
     BhashaLanguage(
       code: 'te',
       name: 'Telugu',
       nativeName: 'తెలుగు',
       flag: '🇮🇳',
-      typography: BhashaTypography.indicDefault,
+      typography: BhashaTypography.teluguDefault,
     ),
     BhashaLanguage(
       code: 'gu',
       name: 'Gujarati',
       nativeName: 'ગુજરાતી',
       flag: '🇮🇳',
-      typography: BhashaTypography.indicDefault,
+      typography: BhashaTypography.gujaratiDefault,
     ),
     BhashaLanguage(
       code: 'bn',
       name: 'Bengali',
       nativeName: 'বাংলা',
       flag: '🇮🇳',
-      typography: BhashaTypography.indicDefault,
+      typography: BhashaTypography.bengaliDefault,
     ),
     BhashaLanguage(
       code: 'pa',
       name: 'Punjabi',
       nativeName: 'ਪੰਜਾਬੀ',
       flag: '🇮🇳',
-      typography: BhashaTypography.indicDefault,
+      typography: BhashaTypography.gurmukhiDefault,
     ),
     BhashaLanguage(
       code: 'kn',
       name: 'Kannada',
       nativeName: 'ಕನ್ನಡ',
       flag: '🇮🇳',
-      typography: BhashaTypography.indicDefault,
+      typography: BhashaTypography.kannadaDefault,
     ),
     BhashaLanguage(
       code: 'ml',
       name: 'Malayalam',
       nativeName: 'മലയാളം',
       flag: '🇮🇳',
-      typography: BhashaTypography.indicDefault,
+      typography: BhashaTypography.malayalamDefault,
+    ),
+    BhashaLanguage(
+      code: 'or',
+      name: 'Odia',
+      nativeName: 'ଓଡ଼ିଆ',
+      flag: '🇮🇳',
+      typography: BhashaTypography.odiaDefault,
     ),
   ];
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -9,8 +10,9 @@ import '../config/bhasha_typography.dart';
 import '../translation/translation_engine.dart';
 
 /// Provider-compatible [ChangeNotifier] managing the active [BhashaLanguage],
-/// translation engine, typography rules, dynamic dictionary updates, and
-/// persistence hooks.
+/// translation engine, typography rules, dynamic dictionary updates,
+/// per-language conversion ON/OFF toggles, structured API data conversion,
+/// and persistence hooks.
 class BhashaProvider extends ChangeNotifier {
   BhashaConfig _config;
   late final BhashaTranslationEngine engine;
@@ -19,8 +21,10 @@ class BhashaProvider extends ChangeNotifier {
   final Completer<void> _initCompleter = Completer<void>();
   bool _isInitialized = false;
   bool _languageOverridden = false;
+  bool _conversionOverridden = false;
   bool _disposed = false;
   int _dictionaryVersion = 0;
+  int _conversionVersion = 0;
 
   BhashaProvider({BhashaConfig? config})
     : _config = config ?? const BhashaConfig() {
@@ -36,8 +40,18 @@ class BhashaProvider extends ChangeNotifier {
       _config.languages,
       _config.defaultLanguageCode,
     );
-    if (_config.persistSelection || _config.onLoadLanguage != null) {
-      _loadSavedLanguage();
+
+    final shouldLoadLang =
+        _config.persistSelection || _config.onLoadLanguage != null;
+    final shouldLoadConversion =
+        _config.persistConversionSettings ||
+        _config.onLoadConversionSettings != null;
+
+    if (shouldLoadLang || shouldLoadConversion) {
+      _loadInitialState(
+        loadLanguage: shouldLoadLang,
+        loadConversion: shouldLoadConversion,
+      );
     } else {
       _isInitialized = true;
       _initCompleter.complete();
@@ -58,6 +72,26 @@ class BhashaProvider extends ChangeNotifier {
   /// Increments whenever [updateConfig] or [updateDictionary] changes translations.
   int get dictionaryVersion => _dictionaryVersion;
 
+  /// Increments whenever dynamic conversion ON/OFF flags or dictionaries change.
+  int get conversionVersion => _conversionVersion;
+
+  /// Whether master dynamic conversion is currently ON.
+  bool get isDynamicTranslationEnabled => engine.isDynamicTranslationEnabled;
+
+  /// Per-language conversion toggle value (ignoring the master switch).
+  bool isLanguageConversionFlagEnabled(String code) =>
+      engine.languageConversionStates[code.toLowerCase()] ?? true;
+
+  /// Returns `true` when dynamic conversion is active for [code]
+  /// (requires both master switch ON and [code] enabled).
+  bool isConversionEnabledFor(String code) =>
+      engine.isConversionEnabledFor(code);
+
+  /// Languages whose dynamic conversion is currently enabled.
+  List<BhashaLanguage> get enabledConversionLanguages => _config.languages
+      .where((lang) => isConversionEnabledFor(lang.code))
+      .toList(growable: false);
+
   BhashaTypography? get currentTypography =>
       _config.enableSmartTypography
           ? BhashaTypographyHelper.resolve(
@@ -66,23 +100,69 @@ class BhashaProvider extends ChangeNotifier {
           )
           : _currentLanguage.typography;
 
-  Future<void> _loadSavedLanguage() async {
+  Future<void> _loadInitialState({
+    required bool loadLanguage,
+    required bool loadConversion,
+  }) async {
     try {
-      String? savedCode;
-      if (_config.onLoadLanguage != null) {
-        savedCode = await _config.onLoadLanguage!();
-      } else {
-        final prefs = await SharedPreferences.getInstance();
-        savedCode = prefs.getString(_config.storageKey);
+      SharedPreferences? prefs;
+      if ((loadLanguage && _config.onLoadLanguage == null) ||
+          (loadConversion && _config.onLoadConversionSettings == null)) {
+        prefs = await SharedPreferences.getInstance();
       }
 
-      if (!_disposed &&
-          !_languageOverridden &&
-          savedCode != null &&
-          savedCode.isNotEmpty) {
-        final next = BhashaLanguage.tryFindByCode(_config.languages, savedCode);
-        if (next != null && next.code != _currentLanguage.code) {
-          _currentLanguage = next;
+      if (loadLanguage) {
+        String? savedCode;
+        if (_config.onLoadLanguage != null) {
+          savedCode = await _config.onLoadLanguage!();
+        } else {
+          savedCode = prefs?.getString(_config.storageKey);
+        }
+
+        if (!_disposed &&
+            !_languageOverridden &&
+            savedCode != null &&
+            savedCode.isNotEmpty) {
+          final next = BhashaLanguage.tryFindByCode(
+            _config.languages,
+            savedCode,
+          );
+          if (next != null && next.code != _currentLanguage.code) {
+            _currentLanguage = next;
+          }
+        }
+      }
+
+      if (loadConversion && !_disposed && !_conversionOverridden) {
+        Map<String, dynamic>? savedSettings;
+        if (_config.onLoadConversionSettings != null) {
+          savedSettings = await _config.onLoadConversionSettings!();
+        } else {
+          final raw = prefs?.getString(_config.conversionSettingsStorageKey);
+          if (raw != null && raw.isNotEmpty) {
+            final decoded = jsonDecode(raw);
+            if (decoded is Map<String, dynamic>) {
+              savedSettings = decoded;
+            }
+          }
+        }
+
+        if (savedSettings != null && !_disposed && !_conversionOverridden) {
+          final global = savedSettings['global'];
+          if (global is bool) {
+            engine.setDynamicTranslationEnabled(global);
+          }
+          final langs = savedSettings['languages'];
+          if (langs is Map) {
+            final mapped = <String, bool>{};
+            langs.forEach((k, v) {
+              if (v is bool) {
+                mapped[k.toString().toLowerCase()] = v;
+              }
+            });
+            engine.setConversionStates(mapped);
+          }
+          _conversionVersion++;
         }
       }
     } catch (_) {
@@ -96,6 +176,75 @@ class BhashaProvider extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  Future<void> _persistConversionSettings() async {
+    final payload = <String, dynamic>{
+      'global': engine.isDynamicTranslationEnabled,
+      'languages': engine.languageConversionStates,
+    };
+    _config.onConversionSettingsChanged?.call(
+      engine.isDynamicTranslationEnabled,
+      engine.languageConversionStates,
+    );
+    try {
+      if (_config.onSaveConversionSettings != null) {
+        await _config.onSaveConversionSettings!(payload);
+      } else if (_config.persistConversionSettings) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          _config.conversionSettingsStorageKey,
+          jsonEncode(payload),
+        );
+      }
+    } catch (_) {
+      // Non-fatal persistence failure
+    }
+  }
+
+  /// Turns global dynamic conversion ON or OFF and persists the preference.
+  /// Static dictionary translations (`tr`) continue working even when OFF.
+  Future<void> setDynamicTranslationEnabled(bool enabled) async {
+    _conversionOverridden = true;
+    if (engine.isDynamicTranslationEnabled == enabled) return;
+    engine.setDynamicTranslationEnabled(enabled);
+    _conversionVersion++;
+    if (!_disposed) {
+      notifyListeners();
+    }
+    await _persistConversionSettings();
+  }
+
+  /// Enables or disables dynamic conversion specifically for [code] and
+  /// persists the updated toggle map.
+  Future<void> setLanguageConversionEnabled(String code, bool enabled) async {
+    final normalized = code.toLowerCase();
+    _conversionOverridden = true;
+    if (isLanguageConversionFlagEnabled(normalized) == enabled) return;
+    engine.setLanguageConversionEnabled(normalized, enabled);
+    _conversionVersion++;
+    if (!_disposed) {
+      notifyListeners();
+    }
+    await _persistConversionSettings();
+  }
+
+  /// Toggles dynamic conversion ON/OFF for [code] and returns the new state.
+  Future<bool> toggleLanguageConversion(String code) async {
+    final next = !isLanguageConversionFlagEnabled(code);
+    await setLanguageConversionEnabled(code, next);
+    return next;
+  }
+
+  /// Bulk-updates per-language conversion ON/OFF flags and persists them.
+  Future<void> setConversionLanguages(Map<String, bool> states) async {
+    _conversionOverridden = true;
+    engine.setConversionStates(states);
+    _conversionVersion++;
+    if (!_disposed) {
+      notifyListeners();
+    }
+    await _persistConversionSettings();
   }
 
   /// Switches the active language, persists it, and notifies all listeners.
@@ -113,6 +262,7 @@ class BhashaProvider extends ChangeNotifier {
 
     final previous = _currentLanguage;
     _currentLanguage = next;
+    _conversionVersion++;
     if (!_disposed) {
       notifyListeners();
     }
@@ -133,7 +283,10 @@ class BhashaProvider extends ChangeNotifier {
 
   /// Updates configuration at runtime (for example after fetching remote
   /// dictionaries or updating `protectedTerms`).
-  void updateConfig(BhashaConfig nextConfig) {
+  void updateConfig(
+    BhashaConfig nextConfig, {
+    bool preserveConversionStates = true,
+  }) {
     if (nextConfig.languages.isEmpty) {
       throw ArgumentError.value(
         nextConfig.languages,
@@ -142,7 +295,10 @@ class BhashaProvider extends ChangeNotifier {
       );
     }
     _config = nextConfig;
-    engine.updateConfig(nextConfig);
+    engine.updateConfig(
+      nextConfig,
+      preserveConversionStates: preserveConversionStates,
+    );
     _currentLanguage =
         BhashaLanguage.tryFindByCode(
           nextConfig.languages,
@@ -153,6 +309,7 @@ class BhashaProvider extends ChangeNotifier {
           nextConfig.defaultLanguageCode,
         );
     _dictionaryVersion++;
+    _conversionVersion++;
     if (!_disposed) {
       notifyListeners();
     }
@@ -178,15 +335,33 @@ class BhashaProvider extends ChangeNotifier {
     updateConfig(_config.copyWith(dictionary: updated));
   }
 
-  /// Synchronous dictionary lookup with `{placeholder}` substitution.
-  /// Also interpolates [params] when [keyOrText] is returned directly as fallback.
-  String tr(String keyOrText, {Map<String, String>? params}) {
-    return engine.lookupDictionary(
-          keyOrText,
-          _currentLanguage.code,
-          params: params,
-        ) ??
+  /// Synchronous dictionary lookup with `{placeholder}` substitution for the active language.
+  String tr(String keyOrText, {Map<String, String>? params}) =>
+      trFor(keyOrText, _currentLanguage.code, params: params);
+
+  /// Synchronous dictionary lookup targeting a specific [languageCode].
+  String trFor(
+    String keyOrText,
+    String languageCode, {
+    Map<String, String>? params,
+  }) {
+    return engine.lookupDictionary(keyOrText, languageCode, params: params) ??
         BhashaTranslationEngine.applyParams(keyOrText, params);
+  }
+
+  /// Synchronous static localization lookup across multiple [languageCodes]
+  /// (defaults to all supported languages).
+  Map<String, String> trMultiple(
+    String keyOrText, {
+    List<String>? languageCodes,
+    Map<String, String>? params,
+  }) {
+    final codes =
+        languageCodes ??
+        _config.languages.map((l) => l.code).toList(growable: false);
+    return {
+      for (final code in codes) code: trFor(keyOrText, code, params: params),
+    };
   }
 
   /// Synchronous plural-aware dictionary lookup checking `${key}_zero`,
@@ -226,6 +401,117 @@ class BhashaProvider extends ChangeNotifier {
   /// Dynamic async HTML translation preserving markup & tag spacing.
   Future<String> translateHtml(String html, {String? targetLanguageCode}) =>
       engine.translateHtml(html, targetLanguageCode ?? _currentLanguage.code);
+
+  /// Converts [text] into multiple languages at once (defaults to all enabled
+  /// languages when [targetLanguageCodes] is omitted).
+  Future<Map<String, String>> translateToMultiple(
+    String text, {
+    List<String>? targetLanguageCodes,
+    Map<String, String>? params,
+    bool onlyEnabled = true,
+  }) => engine.translateToMultiple(
+    text,
+    targetLanguageCodes ??
+        _config.languages.map((l) => l.code).toList(growable: false),
+    params: params,
+    onlyEnabled: onlyEnabled,
+  );
+
+  /// Converts [html] into multiple languages at once.
+  Future<Map<String, String>> translateHtmlToMultiple(
+    String html, {
+    List<String>? targetLanguageCodes,
+    bool onlyEnabled = true,
+  }) => engine.translateHtmlToMultiple(
+    html,
+    targetLanguageCodes ??
+        _config.languages.map((l) => l.code).toList(growable: false),
+    onlyEnabled: onlyEnabled,
+  );
+
+  /// Translates an API JSON response `Map<String, dynamic>` into the active
+  /// (or specified) language, preserving IDs, URLs, timestamps, and non-strings.
+  Future<Map<String, dynamic>> translateMap(
+    Map<String, dynamic> data, {
+    String? targetLanguageCode,
+    Set<String>? fields,
+    Set<String>? htmlFields,
+    Set<String>? excludeFields,
+    bool deep = true,
+    bool autoDetectHtml = false,
+  }) => engine.translateMap(
+    data,
+    targetLanguageCode ?? _currentLanguage.code,
+    fields: fields,
+    htmlFields: htmlFields,
+    excludeFields: excludeFields,
+    deep: deep,
+    autoDetectHtml: autoDetectHtml,
+  );
+
+  /// Translates a list of API JSON items into the active (or specified) language.
+  Future<List<Map<String, dynamic>>> translateList(
+    List<Map<String, dynamic>> items, {
+    String? targetLanguageCode,
+    Set<String>? fields,
+    Set<String>? htmlFields,
+    Set<String>? excludeFields,
+    bool deep = true,
+    bool autoDetectHtml = false,
+  }) => engine.translateList(
+    items,
+    targetLanguageCode ?? _currentLanguage.code,
+    fields: fields,
+    htmlFields: htmlFields,
+    excludeFields: excludeFields,
+    deep: deep,
+    autoDetectHtml: autoDetectHtml,
+  );
+
+  /// Converts an API JSON map into multiple languages simultaneously.
+  Future<Map<String, Map<String, dynamic>>> translateMapToMultiple(
+    Map<String, dynamic> data, {
+    List<String>? targetLanguageCodes,
+    Set<String>? fields,
+    Set<String>? htmlFields,
+    Set<String>? excludeFields,
+    bool deep = true,
+    bool autoDetectHtml = false,
+    bool onlyEnabled = true,
+  }) => engine.translateMapToMultiple(
+    data,
+    targetLanguageCodes ??
+        _config.languages.map((l) => l.code).toList(growable: false),
+    fields: fields,
+    htmlFields: htmlFields,
+    excludeFields: excludeFields,
+    deep: deep,
+    autoDetectHtml: autoDetectHtml,
+    onlyEnabled: onlyEnabled,
+  );
+
+  /// Type-safe API model translation helper (`toJson` -> translate -> `fromJson`).
+  Future<T> translateModel<T>(
+    T model, {
+    required Map<String, dynamic> Function(T) toJson,
+    required T Function(Map<String, dynamic>) fromJson,
+    String? targetLanguageCode,
+    Set<String>? fields,
+    Set<String>? htmlFields,
+    Set<String>? excludeFields,
+    bool deep = true,
+    bool autoDetectHtml = false,
+  }) => engine.translateModel<T>(
+    model,
+    targetLanguageCode ?? _currentLanguage.code,
+    toJson: toJson,
+    fromJson: fromJson,
+    fields: fields,
+    htmlFields: htmlFields,
+    excludeFields: excludeFields,
+    deep: deep,
+    autoDetectHtml: autoDetectHtml,
+  );
 
   /// Clears cached translations (all languages or a specific [languageCode]).
   Future<void> clearCache({String? languageCode}) =>
