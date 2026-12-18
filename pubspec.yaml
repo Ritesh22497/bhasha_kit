@@ -1,6 +1,6 @@
 name: bhasha_kit
 description: "A highly customizable, Provider-based Flutter package for static & dynamic language conversion, HTML translation, script-aware typography, and customizable picker widgets."
-version: 0.1.0
+version: 0.2.0
 homepage: https://github.com/Ritesh22497/bhasha_kit
 repository: https://github.com/Ritesh22497/bhasha_kit
 issue_tracker: https://github.com/Ritesh22497/bhasha_kit/issues

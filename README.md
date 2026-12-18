@@ -19,7 +19,7 @@ Or add it to your `pubspec.yaml` from [pub.dev](https://pub.dev/packages/bhasha_
 
 ```yaml
 dependencies:
-  bhasha_kit: ^0.1.0
+  bhasha_kit: ^0.2.0
 ```
 
 ---
