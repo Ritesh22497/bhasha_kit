@@ -18,6 +18,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   flutter_html: ^3.0.0
   flutter_html_table: ^3.0.0
   html: ">=0.15.5 <0.15.7"

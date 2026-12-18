@@ -513,6 +513,28 @@ class BhashaProvider extends ChangeNotifier {
     autoDetectHtml: autoDetectHtml,
   );
 
+  /// Pre-translates and caches [texts] for one or more languages in the
+  /// background (ideal during splash or feed preloading to eliminate UI flicker).
+  Future<void> prewarmCache(
+    List<String> texts, {
+    List<String>? targetLanguageCodes,
+    bool isHtml = false,
+  }) async {
+    if (texts.isEmpty) return;
+    final targets = (targetLanguageCodes ?? [_currentLanguage.code])
+        .where(isConversionEnabledFor)
+        .toList(growable: false);
+    for (final lang in targets) {
+      if (isHtml) {
+        for (final html in texts) {
+          await engine.translateHtml(html, lang);
+        }
+      } else {
+        await engine.translateBatch(texts, lang);
+      }
+    }
+  }
+
   /// Clears cached translations (all languages or a specific [languageCode]).
   Future<void> clearCache({String? languageCode}) =>
       engine.clearCache(languageCode: languageCode);

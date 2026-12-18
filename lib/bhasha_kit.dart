@@ -27,6 +27,7 @@ export 'src/translation/translator_adapter.dart';
 export 'src/widgets/bhasha_api_builder.dart';
 export 'src/widgets/bhasha_app.dart';
 export 'src/widgets/bhasha_badge.dart';
+export 'src/widgets/bhasha_dropdown.dart';
 export 'src/widgets/bhasha_html_view.dart';
 export 'src/widgets/bhasha_picker.dart';
 export 'src/widgets/bhasha_settings_view.dart';

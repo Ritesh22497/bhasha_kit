@@ -836,10 +836,19 @@ void main() {
     });
 
     testWidgets(
-      'BhashaApp, BhashaConfig.easy, and Bhasha facade work with zero boilerplate',
+      'BhashaApp, BhashaConfig.easy, BhashaDropdown, and Bhasha facade work with zero boilerplate',
       (tester) async {
         final cfg = BhashaConfig.easy(
-          enabledLanguageCodes: const ['en', 'hi', 'mr'],
+          languages: const [
+            ...BhashaLanguage.indianPresets,
+            BhashaLanguage(
+              code: 'bho',
+              name: 'Bhojpuri',
+              nativeName: 'भोजपुरी',
+              flag: '🇮🇳',
+            ),
+          ],
+          enabledLanguageCodes: const ['en', 'hi', 'ur', 'bho'],
           disabledConversionCodes: const ['en'],
           enablePersistentCache: false,
           persistSelection: false,
@@ -853,7 +862,7 @@ void main() {
           ),
         );
 
-        expect(cfg.languages.map((l) => l.code), ['en', 'hi', 'mr']);
+        expect(cfg.languages.map((l) => l.code), ['en', 'hi', 'ur', 'bho']);
         expect(cfg.defaultLanguageConversion['en'], isFalse);
 
         await tester.pumpWidget(
@@ -864,11 +873,24 @@ void main() {
                   (context) => Scaffold(
                     body: Column(
                       children: [
-                        const BhashaText('hello'),
+                        const BhashaText('hello', selectable: true),
                         const BhashaText('Live Feed'),
+                        const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: BhashaDropdown(),
+                        ),
                         ElevatedButton(
                           onPressed: () => Bhasha.changeLanguage(context, 'hi'),
                           child: const Text('Switch HI'),
+                        ),
+                        ElevatedButton(
+                          onPressed: () => Bhasha.changeLanguage(context, 'ur'),
+                          child: const Text('Switch UR'),
+                        ),
+                        ElevatedButton(
+                          onPressed:
+                              () => Bhasha.changeLanguage(context, 'bho'),
+                          child: const Text('Switch BHO'),
                         ),
                       ],
                     ),
@@ -878,6 +900,7 @@ void main() {
         );
 
         await tester.pumpAndSettle();
+        expect(find.byType(SelectableText), findsOneWidget);
         expect(find.text('Hello!'), findsOneWidget);
         expect(find.text('Live Feed'), findsOneWidget);
 
@@ -885,6 +908,44 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('नमस्ते!'), findsOneWidget);
         expect(find.text('Live Feed [hi]'), findsOneWidget);
+
+        // Verify RTL switch & unsupported custom dialect fallback without MaterialLocalizations crash
+        await tester.tap(find.text('Switch UR'));
+        await tester.pumpAndSettle();
+        expect(find.text('Live Feed [ur]'), findsOneWidget);
+
+        await tester.tap(find.text('Switch BHO'));
+        await tester.pumpAndSettle();
+        expect(find.text('Live Feed [bho]'), findsOneWidget);
+      },
+    );
+
+    test(
+      'prewarmCache populates sync hot cache for multiple languages',
+      () async {
+        var calls = 0;
+        final provider = BhashaProvider(
+          config: BhashaConfig(
+            persistSelection: false,
+            persistConversionSettings: false,
+            translator: CallbackTranslatorAdapter((text, _, tl) async {
+              calls++;
+              return '$text [$tl]';
+            }),
+          ),
+        );
+
+        await provider.prewarmCache(
+          ['Headlines', 'Sports'],
+          targetLanguageCodes: ['hi', 'mr'],
+        );
+
+        expect(calls, 4);
+        expect(
+          provider.engine.getCachedSync('Headlines', 'hi'),
+          'Headlines [hi]',
+        );
+        expect(provider.engine.getCachedSync('Sports', 'mr'), 'Sports [mr]');
       },
     );
   });

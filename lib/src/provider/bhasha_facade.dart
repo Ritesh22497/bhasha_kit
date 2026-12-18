@@ -140,6 +140,18 @@ abstract final class Bhasha {
     onlyEnabled: onlyEnabled,
   );
 
+  /// Pre-warms the translation cache for [texts] in the background.
+  static Future<void> prewarmCache(
+    BuildContext context,
+    List<String> texts, {
+    List<String>? targetLanguageCodes,
+    bool isHtml = false,
+  }) => context.bhashaRead.prewarmCache(
+    texts,
+    targetLanguageCodes: targetLanguageCodes,
+    isHtml: isHtml,
+  );
+
   /// Switches the active app language by ISO code (e.g., `'hi'`, `'mr'`, `'or'`).
   static Future<void> changeLanguage(BuildContext context, String code) =>
       context.bhashaRead.changeLanguage(code);

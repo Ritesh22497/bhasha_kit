@@ -6,4 +6,4 @@
 * `BhashaTranslationEngine` with TEN-style block + inline token masking (`[[_T0_]]`) HTML translation, longest-first glossary `protectedTerms`, `{param}` protection, in-flight deduplication, and bounded concurrency.
 * `GoogleTranslatorAdapter` with GTX `POST` for > 500 chars, long-text chunking, multi-sentence reconstruction, and `MyMemory` warning filtering.
 * `BhashaTextSanitizer` with URL masking, HTML text-node-only punctuation normalization (Indic danda `।`/`॥`, Urdu `۔`/`،`/`؟`, Western `.!?`), and Odia NMT/BPE repair (`cleanOdiaText`).
-* Customizable widgets: `BhashaApp` (zero-boilerplate beginner wrapper), `BhashaText`, `BhashaHtmlView`, `BhashaApiBuilder`, `BhashaBadge`, `BhashaPickerSheet`, `BhashaPickerDialog`, and `BhashaLanguageSettingsView`.
+* Customizable widgets: `BhashaApp` (zero-boilerplate beginner wrapper with `GlobalMaterialLocalizations`), `BhashaText` (with `selectable` support), `BhashaHtmlView`, `BhashaApiBuilder`, `BhashaBadge`, `BhashaDropdown`, `BhashaPickerSheet`, `BhashaPickerDialog`, and `BhashaLanguageSettingsView`.

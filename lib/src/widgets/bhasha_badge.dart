@@ -63,6 +63,15 @@ class BhashaBadge extends StatelessWidget {
   /// Whether to show a trailing dropdown chevron icon.
   final bool showChevron;
 
+  /// Opens [BhashaPickerDialog] instead of [BhashaPickerSheet] when tapped.
+  final bool useDialog;
+
+  /// Whether the opened picker displays per-language conversion ON/OFF toggles.
+  final bool showConversionToggles;
+
+  /// Whether the opened picker displays the master dynamic conversion switch.
+  final bool showMasterToggle;
+
   /// Optional tooltip shown on long press / hover.
   final String? tooltip;
 
@@ -82,6 +91,9 @@ class BhashaBadge extends StatelessWidget {
     this.showNativeName = true,
     this.showCode = false,
     this.showChevron = true,
+    this.useDialog = false,
+    this.showConversionToggles = false,
+    this.showMasterToggle = false,
     this.tooltip,
     this.style = const BhashaBadgeStyle(),
     this.onTap,
@@ -101,7 +113,20 @@ class BhashaBadge extends StatelessWidget {
     return Consumer<BhashaProvider>(
       builder: (context, provider, _) {
         final lang = provider.currentLanguage;
-        final action = onTap ?? () => BhashaPickerSheet.show(context);
+        final action =
+            onTap ??
+            () =>
+                useDialog
+                    ? BhashaPickerDialog.show(
+                      context,
+                      showConversionToggles: showConversionToggles,
+                      showMasterToggle: showMasterToggle,
+                    )
+                    : BhashaPickerSheet.show(
+                      context,
+                      showConversionToggles: showConversionToggles,
+                      showMasterToggle: showMasterToggle,
+                    );
 
         if (builder != null) {
           return builder!(context, lang, action);

@@ -1,6 +1,26 @@
 # bhasha_kit
 
+[![pub package](https://img.shields.io/pub/v/bhasha_kit.svg)](https://pub.dev/packages/bhasha_kit)
+[![GitHub](https://img.shields.io/badge/GitHub-Ritesh22497%2Fbhasha__kit-blue)](https://github.com/Ritesh22497/bhasha_kit)
+
+**Package URL:** [https://pub.dev/packages/bhasha_kit](https://pub.dev/packages/bhasha_kit)
+
 A beginner-friendly yet production-grade Flutter localization, API-data conversion, and multi-script typography toolkit built on **`provider`** and inspired by **The Eminent News** (`en`, `hi`, `mr`, `ur`, `ta`, `te`, `gu`, `bn`, `pa`, `kn`, `ml`, `or`).
+
+---
+
+## Installation
+
+```bash
+flutter pub add bhasha_kit
+```
+
+Or add it to your `pubspec.yaml` from [pub.dev](https://pub.dev/packages/bhasha_kit):
+
+```yaml
+dependencies:
+  bhasha_kit: ^0.1.0
+```
 
 ---
 
@@ -66,10 +86,7 @@ class HomeScreen extends StatelessWidget {
   ```dart
   // Dictionary: {'items_zero': 'No items', 'items_one': '{count} item', 'items_other': '{count} items'}
   Text(context.trPlural('items', 3)); // -> "3 items"
-  ```
-* **Runtime dictionary update** (e.g. from backend):
-  ```dart
-  context.bhashaRead.updateDictionary({'hi': {'breaking': 'ताज़ा खबर'}});
+  ```ताज़ा खबर'}});
   ```
 
 ### B. Sentence-Accurate HTML (`BhashaHtmlView`)
@@ -177,6 +194,7 @@ await Bhasha.openPicker(context, showConversionToggles: true, showMasterToggle: 
 | `BhashaHtmlView` | Localized HTML viewer with inline-tag grammar masking & image zoom |
 | `BhashaApiBuilder` | Reactive converter widget for JSON `Map`, `List`, and models |
 | `BhashaBadge` | Tappable header chip showing current language |
+| `BhashaDropdown` | Inline Material dropdown language selector for forms & onboarding |
 | `BhashaPickerSheet` / `BhashaPickerDialog` | Searchable list/grid language pickers (with optional ON/OFF switches) |
 | `BhashaLanguageSettingsView` | Full settings page with search, active card, master & per-language switches |
 | `BhashaTextSanitizer` | Indic danda (`।`/`॥`), Urdu (`۔`/`،`/`؟`), Western spacing, & Odia BPE repair |

@@ -91,6 +91,9 @@ class BhashaText extends StatefulWidget {
   /// Standard [Text.locale].
   final Locale? locale;
 
+  /// When `true`, renders a copy-pasteable [SelectableText] instead of [Text].
+  final bool selectable;
+
   /// Creates a customizable localized text widget.
   const BhashaText(
     this.text, {
@@ -112,6 +115,7 @@ class BhashaText extends StatefulWidget {
     this.semanticsLabel,
     this.textScaler,
     this.locale,
+    this.selectable = false,
   });
 
   @override
@@ -180,14 +184,30 @@ class _BhashaTextState extends State<BhashaText> {
       sampleText: formatted,
     );
 
+    final effectiveAlign = widget.textAlign ?? typography?.defaultTextAlign;
+    final effectiveDirection = _resolveDirection(provider);
+
+    if (widget.selectable) {
+      return SelectableText(
+        formatted,
+        style: tunedStyle,
+        textAlign: effectiveAlign,
+        maxLines: widget.maxLines,
+        textDirection: effectiveDirection,
+        strutStyle: widget.strutStyle,
+        semanticsLabel: widget.semanticsLabel,
+        textScaler: widget.textScaler,
+      );
+    }
+
     return Text(
       formatted,
       style: tunedStyle,
-      textAlign: widget.textAlign ?? typography?.defaultTextAlign,
+      textAlign: effectiveAlign,
       maxLines: widget.maxLines,
       overflow: widget.overflow,
       softWrap: widget.softWrap,
-      textDirection: _resolveDirection(provider),
+      textDirection: effectiveDirection,
       strutStyle: widget.strutStyle,
       semanticsLabel: widget.semanticsLabel,
       textScaler: widget.textScaler,

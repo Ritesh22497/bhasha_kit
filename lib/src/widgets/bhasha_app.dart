@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../config/bhasha_config.dart';
 import '../config/bhasha_language.dart';
@@ -7,8 +8,8 @@ import '../provider/bhasha_scope.dart';
 import '../translation/translator_adapter.dart';
 
 /// Zero-boilerplate drop-in replacement for `MaterialApp` that sets up
-/// `BhashaScope`, persistent caching, script-aware typography, RTL directionality,
-/// and language switching automatically.
+/// `BhashaScope`, persistent caching, `GlobalMaterialLocalizations`, script-aware
+/// typography, RTL directionality, and language switching automatically.
 ///
 /// Beginner quick start:
 /// ```dart
@@ -17,6 +18,40 @@ import '../translation/translator_adapter.dart';
 /// }
 /// ```
 class BhashaApp extends StatelessWidget {
+  /// Default Material/Cupertino/Widgets localization delegates supporting all
+  /// 12 Indian presets (`en`, `hi`, `mr`, `ur`, `ta`, `te`, `gu`, `bn`, `pa`,
+  /// `kn`, `ml`, `or`).
+  static const List<LocalizationsDelegate<dynamic>>
+  defaultLocalizationsDelegates = GlobalMaterialLocalizations.delegates;
+
+  /// Resolves a [Locale] safely for Flutter's Material/Cupertino delegates,
+  /// falling back to `en` for custom dialects not bundled with Flutter SDK
+  /// while keeping `BhashaProvider.currentLanguage` untouched.
+  static Locale resolveMaterialLocale(
+    Locale? locale,
+    Iterable<Locale> supportedLocales,
+  ) {
+    if (locale != null &&
+        GlobalMaterialLocalizations.delegate.isSupported(locale) &&
+        GlobalCupertinoLocalizations.delegate.isSupported(locale)) {
+      return locale;
+    }
+    if (locale != null) {
+      final base = Locale(locale.languageCode);
+      if (GlobalMaterialLocalizations.delegate.isSupported(base) &&
+          GlobalCupertinoLocalizations.delegate.isSupported(base)) {
+        return base;
+      }
+    }
+    for (final candidate in supportedLocales) {
+      if (GlobalMaterialLocalizations.delegate.isSupported(candidate) &&
+          GlobalCupertinoLocalizations.delegate.isSupported(candidate)) {
+        return candidate;
+      }
+    }
+    return const Locale('en');
+  }
+
   /// Optional full configuration (overrides the beginner convenience options below).
   final BhashaConfig? config;
 
@@ -83,11 +118,14 @@ class BhashaApp extends StatelessWidget {
   /// Standard [MaterialApp.debugShowCheckedModeBanner].
   final bool debugShowCheckedModeBanner;
 
-  /// Standard [MaterialApp.localizationsDelegates].
+  /// Standard [MaterialApp.localizationsDelegates] (defaults to [defaultLocalizationsDelegates]).
   final Iterable<LocalizationsDelegate<dynamic>>? localizationsDelegates;
 
   /// Standard [MaterialApp.supportedLocales].
   final Iterable<Locale>? supportedLocales;
+
+  /// Standard [MaterialApp.localeResolutionCallback] (defaults to [resolveMaterialLocale]).
+  final LocaleResolutionCallback? localeResolutionCallback;
 
   /// Optional inner [MaterialApp.builder] hook.
   final TransitionBuilder? builder;
@@ -118,6 +156,7 @@ class BhashaApp extends StatelessWidget {
     this.debugShowCheckedModeBanner = true,
     this.localizationsDelegates,
     this.supportedLocales,
+    this.localeResolutionCallback,
     this.builder,
   });
 
@@ -146,6 +185,14 @@ class BhashaApp extends StatelessWidget {
         final lightTheme = bhasha.applyTheme(theme ?? ThemeData.light());
         final resolvedDarkTheme =
             darkTheme != null ? bhasha.applyTheme(darkTheme!) : null;
+        final resolvedSupportedLocales = (supportedLocales ??
+                bhasha.supportedLanguages.map((l) => l.locale))
+            .where(
+              (l) =>
+                  GlobalMaterialLocalizations.delegate.isSupported(l) &&
+                  GlobalCupertinoLocalizations.delegate.isSupported(l),
+            )
+            .toList(growable: false);
 
         return MaterialApp(
           navigatorKey: navigatorKey,
@@ -153,9 +200,13 @@ class BhashaApp extends StatelessWidget {
           title: title,
           locale: bhasha.currentLocale,
           supportedLocales:
-              supportedLocales ??
-              bhasha.supportedLanguages.map((l) => l.locale),
-          localizationsDelegates: localizationsDelegates,
+              resolvedSupportedLocales.isNotEmpty
+                  ? resolvedSupportedLocales
+                  : const [Locale('en')],
+          localizationsDelegates:
+              localizationsDelegates ?? defaultLocalizationsDelegates,
+          localeResolutionCallback:
+              localeResolutionCallback ?? resolveMaterialLocale,
           theme: lightTheme,
           darkTheme: resolvedDarkTheme,
           themeMode: themeMode,
